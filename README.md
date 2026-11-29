@@ -8,15 +8,6 @@ Heavy commands wait until there's enough free memory, then run.
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
-<table>
-<tr>
-<td align="center" width="25%"><h3>25,868</h3>agent jobs run through it<br><sub>12 days, one laptop</sub></td>
-<td align="center" width="25%"><h3>2,218</h3>jobs waited their turn<br><sub>median wait 56 s</sub></td>
-<td align="center" width="25%"><h3>44</h3>idle sessions put to sleep<br><sub>to make room, resumable</sub></td>
-<td align="center" width="25%"><h3>0</h3>reboots<br><sub>3 close calls</sub></td>
-</tr>
-</table>
-
 **[Install](#install) · [How it works](docs/how-it-works.md) · [vs. similar tools](docs/similar-tools.md) · [Where the design comes from](docs/design-sources.md) · [廣東話](README.zh-HK.md)**
 
 </div>
@@ -126,6 +117,15 @@ Everything else (all commands, the stop order, how "about to run out" is measure
 
 ## Real numbers from my own laptop
 
+<table>
+<tr>
+<td align="center" width="25%"><b>25,868</b><br>agent jobs run through it<br><sub>12 days, one laptop</sub></td>
+<td align="center" width="25%"><b>2,218</b><br>jobs waited their turn<br><sub>median wait 56 s</sub></td>
+<td align="center" width="25%"><b>44</b><br>idle sessions put to sleep<br><sub>to make room, resumable</sub></td>
+<td align="center" width="25%"><b>0</b><br>reboots<br><sub>3 close calls</sub></td>
+</tr>
+</table>
+
 From the Python version of ramroom (then called ramd) on my own laptop (30 GB RAM, Linux), 16 to 27 November 2026, with many Claude Code and Codex sessions running data jobs side by side:
 
 | | |
@@ -137,7 +137,6 @@ From the Python version of ramroom (then called ramd) on my own laptop (30 GB RA
 | idle Claude sessions closed to make room | 44; 12 sessions reopened with `ramroom resume` |
 
 The script that produces these numbers from ramroom's own log is in the machine-coordination repo (`analysis/實戰統計.py`). Test runs are counted separately and left out.
-
 
 ## FAQ
 
@@ -160,7 +159,6 @@ It gets SIGTERM (Ctrl+Break on Windows) and 60 seconds to save. With `--checkpoi
 ### Does it work with Codex or other agents?
 
 Yes for queueing and stopping; any command can go through `ramroom run`. Closing and reopening idle sessions and pushed notices are Claude Code only for now.
-
 
 ## Status
 

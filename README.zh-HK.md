@@ -8,15 +8,6 @@
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
-<table>
-<tr>
-<td align="center" width="25%"><h3>25,868</h3>個 AI job 經佢開<br><sub>12 日，一部手提</sub></td>
-<td align="center" width="25%"><h3>2,218</h3>個 job 排咗隊<br><sub>中位數等 56 秒</sub></td>
-<td align="center" width="25%"><h3>44</h3>個閒置 session 熄咗騰位<br><sub>全部救得返</sub></td>
-<td align="center" width="25%"><h3>0</h3>次要重開機<br><sub>差啲爆咗 3 次</sub></td>
-</tr>
-</table>
-
 **[安裝](#安裝) · [點樣運作](docs/how-it-works.zh-HK.md) · [同其他工具比](docs/similar-tools.zh-HK.md) · [設計嘅根據](docs/design-sources.zh-HK.md) · [English](README.md)**
 
 </div>
@@ -126,6 +117,15 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 
 ## 我部手提嘅真數字
 
+<table>
+<tr>
+<td align="center" width="25%"><b>25,868</b><br>個 AI job 經佢開<br><sub>12 日，一部手提</sub></td>
+<td align="center" width="25%"><b>2,218</b><br>個 job 排咗隊<br><sub>中位數等 56 秒</sub></td>
+<td align="center" width="25%"><b>44</b><br>個閒置 session 熄咗騰位<br><sub>全部救得返</sub></td>
+<td align="center" width="25%"><b>0</b><br>次要重開機<br><sub>差啲爆咗 3 次</sub></td>
+</tr>
+</table>
+
 舊版（Python）喺我部手提（30 GB RAM，Linux）行咗 11 日，2026 年 11 月 16 至 27 日，同一時間有好多個 Claude Code 同 Codex 跑數據 job：
 
 | | |
@@ -137,7 +137,6 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 | 為咗騰位熄咗嘅 idle session | 44 個；之後救返 12 個 |
 
 計呢啲數嘅 script 喺 machine-coordination repo（`analysis/實戰統計.py`），直接讀 ramroom 自己嘅 log。測試行嘅 job 分開計，冇算入去。
-
 
 ## 常見問題
 
@@ -160,7 +159,6 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 ### Codex 或者其他 agent 用唔用得？
 
 排隊同停嘢用得，任何指令都可以經 `ramroom run` 行。熄同救返 idle session、通知直接送入 session，暫時淨係 Claude Code 先有。
-
 
 ## 現況
 
