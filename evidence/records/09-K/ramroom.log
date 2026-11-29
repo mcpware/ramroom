@@ -1,0 +1,2 @@
+{"dry_run":false,"event":"daemon_start","floor_mb":10167.5390625,"hard_mb":0,"platform":"linux-pgroup","pressure_limit":10,"proc":4,"reap_idle_sessions":false,"runaway":"observe","shadow":false,"socket":"/tmp/state/ramroom.sock","stop_first":0,"t":"2026-11-28T14:40:06Z"}
+{"event":"daemon_stop","proc":4,"t":"2026-11-28T14:40:17Z"}

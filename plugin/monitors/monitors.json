@@ -1,0 +1,7 @@
+[
+  {
+    "name": "ramroom",
+    "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/ramroom watch",
+    "description": "ramroom notices for jobs this session started in the background"
+  }
+]

@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: Mcpware.Ramroom
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: mcpware
+PackageName: Ramroom
+License: MIT
+PackageUrl: https://github.com/mcpware/ramroom
+ShortDescription: Queue jobs until the machine has enough memory.
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

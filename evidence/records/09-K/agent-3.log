@@ -1,0 +1,3 @@
+ramroom: note: this job has no --checkpoint. If ramroom has to stop it for lack of RAM, it starts over. For long jobs, save progress on SIGTERM and add --checkpoint --restart.
+ramroom: queued (#4) quantile-3: memory pressure is high: PSI some avg10=13.8 ≥ 10
+ramroom: waited 7 s, starting now: quantile-3

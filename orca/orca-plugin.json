@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "ramroom",
+  "name": "Ramroom",
+  "version": "0.1.0",
+  "description": "See running jobs, the queue and the configured emergency stop order.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "status",
+        "title": "Ramroom",
+        "icon": "gauge",
+        "entry": "panel.tsx",
+        "ui": "components"
+      }
+    ]
+  }
+}

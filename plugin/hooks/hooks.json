@@ -1,0 +1,17 @@
+{
+  "description": "ramroom (spec-ramd-go §16.5-16.7): a line about memory before shell commands when RAM is tight, no new subagents when it is about to run out, optional auto-queue of big commands. Silent otherwise.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/bin/ramroom hint",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

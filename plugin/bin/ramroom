@@ -1,0 +1,63 @@
+#!/bin/sh
+# ramroom launcher (Claude Code plugin). Finds or downloads the ramroom binary for
+# this OS/CPU, checks its SHA-256 against SHA256SUMS shipped with the plugin,
+# then runs it. Works in sh/bash on Linux, macOS and Git Bash on Windows.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+version=$(cat "$here/VERSION")
+if [ -n "${RAMROOM_DEV_BIN:-}" ]; then exec "$RAMROOM_DEV_BIN" "$@"; fi
+
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=darwin ;;
+  MINGW*|MSYS*|CYGWIN*) os=windows ;;
+  *) echo "ramroom: unsupported OS $(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=amd64 ;;
+  arm64|aarch64) arch=arm64 ;;
+  *) echo "ramroom: unsupported CPU $(uname -m)" >&2; exit 1 ;;
+esac
+ext=""; [ "$os" = windows ] && ext=.exe
+asset="ramroom-$os-$arch$ext"
+data="${CLAUDE_PLUGIN_DATA:-${XDG_CACHE_HOME:-$HOME/.cache}/ramroom}"
+bin="$data/bin/ramroom-$version-$os-$arch$ext"
+
+if [ ! -x "$bin" ]; then
+  want=$(grep " $asset\$" "$here/SHA256SUMS" | cut -d' ' -f1)
+  [ -n "$want" ] || { echo "ramroom: no checksum for $asset in SHA256SUMS" >&2; exit 1; }
+  url="https://github.com/mcpware/ramroom/releases/download/v$version/$asset"
+  mkdir -p "$data/bin"
+  tmp="$bin.download.$$"
+  if ! curl -fsSL --retry 2 -o "$tmp" "$url"; then
+    rm -f "$tmp"
+    echo "ramroom: could not download $url" >&2
+    echo "ramroom: install it by hand from https://github.com/mcpware/ramroom/releases and set RAMROOM_DEV_BIN to its path" >&2
+    exit 1
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp" | cut -d' ' -f1)
+  else got=$(shasum -a 256 "$tmp" | cut -d' ' -f1); fi
+  if [ "$got" != "$want" ]; then
+    rm -f "$tmp"
+    echo "ramroom: checksum mismatch for $asset (got $got, want $want); not running it" >&2
+    exit 1
+  fi
+  chmod +x "$tmp" && mv "$tmp" "$bin"
+fi
+# A stable path for hooks set up outside the plugin (Codex): $data/bin/ramroom
+# points at the current version and follows plugin updates. On Windows (Git
+# Bash) a .cmd shim instead of a link.
+name="ramroom-$version-$os-$arch$ext"
+if [ "$os" = windows ]; then
+  stable="$data/bin/ramroom.cmd"
+  if ! grep -qF "$name" "$stable" 2>/dev/null; then
+    printf '@"%%~dp0%s" %%*\r\n' "$name" > "$stable.$$" && mv -f "$stable.$$" "$stable"
+  fi
+else
+  stable="$data/bin/ramroom"
+  if [ "$(readlink "$stable" 2>/dev/null || true)" != "$name" ]; then
+    rm -f "$stable.$$" && ln -s "$name" "$stable.$$" && mv -f "$stable.$$" "$stable"
+  fi
+fi
+RAMROOM_STABLE_BIN="$stable"; export RAMROOM_STABLE_BIN
+exec "$bin" "$@"

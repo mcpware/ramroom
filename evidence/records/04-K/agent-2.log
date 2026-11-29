@@ -1,0 +1,2 @@
+ramroom: note: this job has no --checkpoint. If ramroom has to stop it for lack of RAM, it starts over. For long jobs, save progress on SIGTERM and add --checkpoint --restart.
+ramroom: queued (#1) quantile-2: not enough RAM: 15858 MB free − 4095 MB reserved by running jobs − this job 2048 MB = 9715 MB, must keep ≥9763 MB

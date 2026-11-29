@@ -1,0 +1,12 @@
+{
+  "name": "ramroom",
+  "description": "ramroom: share one machine's RAM between AI coding sessions",
+  "owner": { "name": "ithiria894" },
+  "plugins": [
+    {
+      "name": "ramroom",
+      "source": "./plugin",
+      "description": "Queue big jobs until there is RAM, stop things in your order before the machine runs out, get told when background jobs finish."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "ramroom",
+  "version": "0.1.0",
+  "description": "Several AI sessions, one machine's RAM: big jobs queue until there is room, the machine never runs out, background jobs report back to the session that started them.",
+  "author": { "name": "ithiria894" },
+  "homepage": "https://github.com/mcpware/ramroom",
+  "repository": "https://github.com/mcpware/ramroom",
+  "license": "MIT",
+  "keywords": ["memory", "oom", "ram", "queue", "agents", "background-jobs"]
+}
