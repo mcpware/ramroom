@@ -173,7 +173,7 @@ AI 開咗個背景 job 之後可以繼續做其他嘢，唔使一直走去睇。
 
 ```
 claude plugin marketplace add mcpware/ramroom
-claude plugin install ramroom@ramroom
+claude plugin install ramroom@mcpware
 ```
 
 裝好之後，佢會先行 `ramroom survey`，用大約一分鐘讀你自己過去三個禮拜嘅 Claude Code 同 Codex 紀錄，同埋系統爆 RAM 嘅紀錄：你通常同時開幾多個 session、隔幾耐會返嚟、邊啲指令行得耐或者俾殺過。之後問你六條問題，每條都有預設答案，仲會用你自己嘅數字講點解咁建議，例如「你通常 90 分鐘內會返嚟同同一個 session 傾，所以建議 idle 90 分鐘先熄，唔係 65」：

@@ -83,7 +83,7 @@ The script that produces these numbers from ramroom's own log is in the machine-
 
 ```
 /plugin marketplace add mcpware/ramroom
-/plugin install ramroom@ramroom
+/plugin install ramroom@mcpware
 ```
 
 The plugin ships a small launcher that downloads the right binary from GitHub Releases on first use and checks its SHA-256. It also adds a skill (so Claude knows when to use `ramroom run` and how to answer a notice) and a monitor (so background job notices reach the session). It also adds one PreToolUse hook (`ramroom hint`), silent while memory is fine: when free RAM is below the floor it adds one line before each shell command telling the AI memory is tight (`hint = "off"` turns it off), and when the machine is about to run out it refuses new subagents. It never blocks a shell command. Only if you turn on `auto_queue` (off by default; `ramroom setup` asks) does it rewrite a command, and only one whose kind used 1 GB or more before, into `ramroom run`, telling the AI it did so. Codex can use the same hook; `ramroom setup` prints what to add to `~/.codex/hooks.json` and never edits it itself.
