@@ -21,17 +21,7 @@
 
 </div>
 
-![另一個 session 嘅 7 GB 回測行緊，訓練 job 排隊，收到預計幾時輪到，之後自己開始](docs/demo.gif)
-
-<sub>模擬示範：用測試設定將可用 RAM 固定喺 13 GB，等每次排隊情況都一樣；指令、訊息同等待都係真嘅 ramroom。</sub>
-
-冇位嗰陣，AI 會見到呢段（訊息預設係英文，設定 `language = "yue"` 就用廣東話）：
-
-```
-$ ramroom run --mem 6G -- python3 train.py
-ramroom: queued (#1) train.py: not enough RAM: 13000 MB free − 4658 MB reserved by running jobs, not used yet (shared buffer) − this job 6144 MB = 2198 MB, must keep ≥4096 MB; expected around 16:17 (when backtest ends); with 4.1 GB or less it would start now (--mem 4.1G)
-ramroom: waited 10 s, starting now: train.py
-```
+<p align="center"><img src="docs/img/cover.jpg" alt="手提入面有間 RAM 房，帶位機械人拎住 room for 5 GB 嘅牌，孭住 3、7、4、1 GB 箱嘅機械人排隊" width="800"></p>
 
 ## 安裝
 
@@ -62,6 +52,8 @@ Codex 同一般 terminal 一樣可以排隊同熄嘢，只係通知唔會直接�
 幾個 AI 同時做緊嘢，一人行一個 script。其中一個行咗個好大嘅 script，佢唔知其他人會行乜，其他人又唔知佢行緊乜，結果一齊食爆個 RAM。
 
 我部 Ubuntu 手提一爆就成部機 freeze 咗，滑鼠、鍵盤乜都郁唔到。跟住你一係 restart，開住嘅嘢唔見晒；一係就坐喺度等，希望啲 RAM 自己放返出嚟。
+
+<p align="center"><img src="docs/img/problem.jpg" alt="幾隻機械人都覺得好夠位，一齊將箱塞入手提，RAM 條爆裂，畫面寫住 FROZEN" width="640"></p>
 
 <table>
 <tr><th width="50%">冇 ramroom</th><th width="50%">有 ramroom</th></tr>
@@ -101,6 +93,26 @@ build       4 GB  排隊：「大約 06:31 輪到你」
 - **細嘢唔使等。**`ls`、`git status`、細 script 直接行，只有大 job 先排隊。
 
 有兩樣預設要你知：成個鐘冇人理嘅 Claude session，ramroom 可能會熄咗佢（對話保留，`ramroom resume <名>` 救返）；AI 開嘅 browser 都可能會熄。你自己開嘅 browser 佢唔會掂。裝嗰陣兩樣都會問你。
+
+<table>
+<tr><td align="center" width="50%"><img src="docs/img/queue.jpg" alt="孭住 7 GB 箱嘅機械人拎住「大約 06:31 輪到你」嘅飛等，細箱直接入"><br><sub>大 job 等位，細嘢直接入</sub></td><td align="center" width="50%"><img src="docs/img/order.jpg" alt="五級樓梯：browser、idle、resumable、checkpoint、the rest，箭咀寫 closed first"><br><sub>唔夠位就照你嘅次序熄嘢</sub></td></tr>
+<tr><td align="center" width="50%"><img src="docs/img/sleep.jpg" alt="瞓着咗嘅機械人放入寄存櫃，之後出返嚟記得晒"><br><sub>閒置 session 瞓一陣，救返對話全部喺度</sub></td><td align="center" width="50%"><img src="docs/img/notice.jpg" alt="信鴿由完成咗嘅箱送信去夜晚枱前嘅機械人"><br><sub>開 job 嘅 session 會收到結果</sub></td></tr>
+<tr><td align="center" colspan="2"><img src="docs/img/runaway.jpg" alt="帶位員用望遠鏡睇住一個每分鐘都脹大嘅 job，手放喺暫停掣上" width="400"><br><sub>一路脹大嘅 job 會被標出嚟，或者暫停</sub></td></tr>
+</table>
+
+## 實際跑起嚟
+
+![另一個 session 嘅 7 GB 回測行緊，訓練 job 排隊，收到預計幾時輪到，之後自己開始](docs/demo.gif)
+
+<sub>模擬示範：用測試設定將可用 RAM 固定喺 13 GB，等每次排隊情況都一樣；指令、訊息同等待都係真嘅 ramroom。</sub>
+
+冇位嗰陣，AI 會見到呢段（訊息預設係英文，設定 `language = "yue"` 就用廣東話）：
+
+```
+$ ramroom run --mem 6G -- python3 train.py
+ramroom: queued (#1) train.py: not enough RAM: 13000 MB free − 4658 MB reserved by running jobs, not used yet (shared buffer) − this job 6144 MB = 2198 MB, must keep ≥4096 MB; expected around 16:17 (when backtest ends); with 4.1 GB or less it would start now (--mem 4.1G)
+ramroom: waited 10 s, starting now: train.py
+```
 
 ## 平時點用
 
@@ -155,6 +167,8 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 0.1.0，第一個公開版本，Linux（有冇 systemd 都測過）、Mac、Windows 都做過完整測試。一定仲有粗糙嘅地方，撞到請[開 issue](https://github.com/mcpware/ramroom/issues)。
 
 由 [PokeClaw](https://github.com/agents-io/PokeClaw)（1,180★）、[Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer)（395★）嘅作者做嘅。
+
+插圖用 Google Gemini 畫。
 
 ## 授權
 

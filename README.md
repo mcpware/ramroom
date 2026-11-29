@@ -21,17 +21,7 @@ Heavy commands wait until there's enough free memory, then run.
 
 </div>
 
-![A training job waits while another session's 7 GB backtest runs, is told when its turn comes, then starts by itself](docs/demo.gif)
-
-<sub>Simulated demo: free RAM is pinned at 13 GB by a test setting so the queue looks the same every time. The commands, messages and waiting are real ramroom.</sub>
-
-What the agent sees when there isn't room yet:
-
-```
-$ ramroom run --mem 6G -- python3 train.py
-ramroom: queued (#1) train.py: not enough RAM: 13000 MB free − 4658 MB reserved by running jobs, not used yet (shared buffer) − this job 6144 MB = 2198 MB, must keep ≥4096 MB; expected around 16:17 (when backtest ends); with 4.1 GB or less it would start now (--mem 4.1G)
-ramroom: waited 10 s, starting now: train.py
-```
+<p align="center"><img src="docs/img/cover.jpg" alt="A laptop with a small RAM room inside; an usher robot holds a room for 5 GB sign while robots carrying 3, 7, 4 and 1 GB boxes wait in line" width="800"></p>
 
 ## Install
 
@@ -62,6 +52,8 @@ Codex and plain terminals queue and stop jobs the same way. They don't get notic
 A few agents are working at once, each running its own script. One of them starts a big one. It has no idea what the others are about to run, and they have no idea about it. Between them they eat all the RAM.
 
 On my Ubuntu laptop that means the whole machine freezes. Mouse, keyboard, everything just stops. Then you either restart and lose whatever was open, or you sit there and hope the memory frees up by itself.
+
+<p align="center"><img src="docs/img/problem.jpg" alt="Robots each thinking plenty of room shove boxes into a laptop; the RAM bar cracks and the screen says FROZEN" width="640"></p>
 
 <table>
 <tr><th width="50%">Without ramroom</th><th width="50%">With ramroom</th></tr>
@@ -101,6 +93,26 @@ old browser  3 GB  closed first if RAM runs short
 - **Small commands never wait.** `ls`, `git status` or a quick script run straight through. Only the heavy ones go through the queue.
 
 Two defaults you should know about: ramroom may close a Claude session idle for over an hour (history stays, `ramroom resume <name>` brings it back), and browsers an AI is driving. Browsers you opened yourself are never touched. Setup asks about both.
+
+<table>
+<tr><td align="center" width="50%"><img src="docs/img/queue.jpg" alt="A robot with a 7 GB box waits with a ticket saying your turn ~06:31 while a small box goes straight in"><br><sub>Heavy jobs wait for room; small ones go straight in</sub></td><td align="center" width="50%"><img src="docs/img/order.jpg" alt="Five steps: browser, idle, resumable, checkpoint, the rest, with an arrow saying closed first"><br><sub>When RAM runs short, things close in your order</sub></td></tr>
+<tr><td align="center" width="50%"><img src="docs/img/sleep.jpg" alt="An idle robot is put in a cloakroom locker and later comes out remembering everything"><br><sub>Idle sessions sleep and come back with their history</sub></td><td align="center" width="50%"><img src="docs/img/notice.jpg" alt="A pigeon carries a done note from a finished job to a robot at a desk at night"><br><sub>The session that started a job hears how it went</sub></td></tr>
+<tr><td align="center" colspan="2"><img src="docs/img/runaway.jpg" alt="The usher watches a balloon-like job grow every minute, hand over a pause button" width="400"><br><sub>A job that keeps growing gets flagged, or paused</sub></td></tr>
+</table>
+
+## See it run
+
+![A training job waits while another session's 7 GB backtest runs, is told when its turn comes, then starts by itself](docs/demo.gif)
+
+<sub>Simulated demo: free RAM is pinned at 13 GB by a test setting so the queue looks the same every time. The commands, messages and waiting are real ramroom.</sub>
+
+What the agent sees when there isn't room yet:
+
+```
+$ ramroom run --mem 6G -- python3 train.py
+ramroom: queued (#1) train.py: not enough RAM: 13000 MB free − 4658 MB reserved by running jobs, not used yet (shared buffer) − this job 6144 MB = 2198 MB, must keep ≥4096 MB; expected around 16:17 (when backtest ends); with 4.1 GB or less it would start now (--mem 4.1G)
+ramroom: waited 10 s, starting now: train.py
+```
 
 ## Day to day
 
@@ -155,6 +167,8 @@ Yes for queueing and stopping; any command can go through `ramroom run`. Closing
 0.1.0, first public release, tested end to end on Linux (with and without systemd), macOS and Windows. Expect rough edges and please [open an issue](https://github.com/mcpware/ramroom/issues) when you hit one.
 
 By the authors of [PokeClaw](https://github.com/agents-io/PokeClaw) (1,180★) and [Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer) (395★).
+
+Illustrations made with Google Gemini.
 
 ## License
 
