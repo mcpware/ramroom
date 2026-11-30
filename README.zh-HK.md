@@ -12,7 +12,7 @@
 
 </div>
 
-<p align="center"><img src="docs/img/cover.jpg" alt="手提入面有間 RAM 房，帶位機械人拎住 room for 5 GB 嘅牌，孭住 3、7、4、1 GB 箱嘅機械人排隊" width="800"></p>
+<p align="center"><img src="docs/img/cover.jpg" alt="部𨋢個樣似部手提，牌仔寫住 MAX 16 GB，入面已經有 6 GB 同 4 GB 箱。戴煲呔嘅帶位機械人畀拎住 1 GB 箱嗰隻入，派張「搭下一轉」嘅飛畀拎住 12 GB 箱嗰隻。" width="800"></p>
 
 ## 安裝
 
@@ -50,6 +50,8 @@ Codex 同一般 terminal 一樣可以排隊同熄嘢，只係通知唔會直接�
 <tr><th width="50%">冇 ramroom</th><th width="50%">有 ramroom</th></tr>
 <tr><td>
 
+<img src="docs/img/without.jpg" alt="四隻機械人一齊將 3、7、4、3 GB 箱塞入手提，RAM 條變紅，畫面寫住 FROZEN，連游標都結埋冰。" width="100%">
+
 ```
 跑測試      3 GB  ┐
 回測        7 GB  ├ 一齊開
@@ -60,6 +62,8 @@ build       4 GB  │
 ```
 
 </td><td>
+
+<img src="docs/img/with.jpg" alt="帶位機械人先閂咗個舊 browser 視窗，3 GB 箱入到去，拎住 7 GB 箱嗰隻就揸住張「大約 06:31 輪到你」嘅飛等。藍綠色嘅 RAM 條一直喺虛線下面。" width="100%">
 
 ```
 跑測試      3 GB  行緊
@@ -75,6 +79,8 @@ build       4 GB  排隊：「大約 06:31 輪到你」
 <sub>* 盡力而為：如果一個 job 脹得快過任何嘢騰得出位，kernel 照樣會出手。12 日入面發生過一次（見下面真數字）。</sub>
 
 ## 佢做乜
+
+<p align="center"><img src="docs/img/funnel.jpg" alt="幾隻機械人將 3、7、4、1 GB 箱掟入手提上面個玻璃漏斗。啲箱喺窄口排隊，帶位機械人扭個掣，每次放一箱落去，RAM 條一直喺虛線下面。" width="720"></p>
 
 - **大 job 排隊。**`ramroom run -- <指令>` 有位就即刻開，同直接行一模一樣；冇位就等，AI 會收到大約幾時輪到。
 - **記得真數。**每次都記低最高用到幾多，下次同一條指令就照真數預留，AI 估少咗都唔怕。

@@ -12,7 +12,7 @@ Heavy commands wait until there's enough free memory, then run.
 
 </div>
 
-<p align="center"><img src="docs/img/cover.jpg" alt="A laptop with a small RAM room inside; an usher robot holds a room for 5 GB sign while robots carrying 3, 7, 4 and 1 GB boxes wait in line" width="800"></p>
+<p align="center"><img src="docs/img/cover.jpg" alt="A bow-tied usher lets a 1 GB box into a laptop-shaped elevator marked MAX 16 GB. The 6 GB and 4 GB boxes are inside, and the robot with 12 GB gets a next ride ticket." width="800"></p>
 
 ## Install
 
@@ -50,6 +50,8 @@ On my Ubuntu laptop that means the whole machine freezes. Mouse, keyboard, every
 <tr><th width="50%">Without ramroom</th><th width="50%">With ramroom</th></tr>
 <tr><td>
 
+<img src="docs/img/without.jpg" alt="Four robots push 3, 7, 4 and 3 GB boxes into a laptop at once. The RAM bar turns red, the screen reads FROZEN and the cursor is iced over." width="100%">
+
 ```
 test suite   3 GB  ┐
 backtest     7 GB  ├ start together
@@ -60,6 +62,8 @@ old browser  3 GB  ┘
 ```
 
 </td><td>
+
+<img src="docs/img/with.jpg" alt="The usher closes an old browser window first. A 3 GB box goes in while the robot with 7 GB holds a ticket reading your turn ~06:31. The teal RAM bar stays below the dashed line." width="100%">
 
 ```
 test suite   3 GB  runs
@@ -75,6 +79,8 @@ old browser  3 GB  closed first if RAM runs short
 <sub>* As far as it can: a single job that grows faster than anything can be freed still loses to the kernel. That happened once in 12 days (see the numbers below).</sub>
 
 ## What it does
+
+<p align="center"><img src="docs/img/funnel.jpg" alt="Robots toss 3, 7, 4 and 1 GB boxes into a glass funnel above a laptop. The boxes queue at the neck as the usher turns a valve to release one at a time. The RAM bar stays below the dashed line." width="720"></p>
 
 - **Heavy commands queue.** An agent runs a heavy command as `ramroom run -- <cmd>`. If there's room it starts right away and acts exactly like the plain command. If not, it waits, and the agent gets a rough time for when it can start.
 - **It learns real sizes.** ramroom remembers how much memory each command used last time. So the next run reserves the real number, even if the AI guessed too low.
