@@ -144,6 +144,17 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 
 計呢啲數嘅 script 喺 machine-coordination repo（`analysis/實戰統計.py`），直接讀 ramroom 自己嘅 log。測試行嘅 job 分開計，冇算入去。
 
+### 用之前同用之後
+
+ramroom（當時叫 ramd）11 月 16 號開始喺我部手提行。kernel log 留到 11 月 1 號，所以可以將之前兩個禮拜同之後兩個禮拜擺埋一齊睇：
+
+| | 11 月 1–15 日，未用 | 11 月 16–29 日，用緊 |
+|---|---|---|
+| 成部機冇晒 RAM，kernel 要殺程式 | 15 次，分佈喺 4 日（11 月 5 號一晚已經 9 次） | 4 次：第一日 1 次，11 月 23 號 3 次。之後 6 日 0 次 |
+| 硬重開（長撳電源，冇正常關機） | 1 次，就係殺咗 9 次嗰晚 | 0 次。部機由 11 月 8 號一直開到而家 |
+
+有兩點要講清楚。成部機卡死唔一定有 log，因為可能 kernel 嘅 OOM killer 未出手，部機已經郁唔到，所以第一行係最少有咁多次。兩段時間我做嘅嘢亦唔一樣，所以唔係對照實驗。數字由 `/var/log/kern.log*` 同 `last -x` 嚟，用 machine-coordination repo 嘅 `analysis/前後對比.py` 計。
+
 ## 常見問題
 
 ### 同時開幾個 Claude Code session，點樣唔俾佢哋搞冧部機？

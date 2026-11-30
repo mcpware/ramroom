@@ -144,6 +144,17 @@ From the Python version of ramroom (then called ramd) on my own laptop (30 GB RA
 
 The script that produces these numbers from ramroom's own log is in the machine-coordination repo (`analysis/實戰統計.py`). Test runs are counted separately and left out.
 
+### Before and after
+
+ramroom (then called ramd) went live on my laptop on 16 November. The kernel log goes back to 1 November, so here are the two weeks before next to the two weeks after:
+
+| | 1–15 Nov, without it | 16–29 Nov, with it |
+|---|---|---|
+| times the whole machine ran out of memory and the kernel had to kill something | 15, on 4 different days (9 of them in one night, 5 Nov) | 4: one on the first day, three on 23 Nov. None in the 6 days since |
+| hard resets (held the power button, no clean shutdown) | 1, the same night as those 9 kills | 0. The laptop has stayed up since 8 November |
+
+Two caveats. A full freeze doesn't always leave a log line, because the machine can lock up before the kernel's OOM killer acts, so the first row is a floor. And I didn't run identical work in both halves, so this is not a controlled test. The counts come from `/var/log/kern.log*` and `last -x`, through `analysis/前後對比.py` in the machine-coordination repo.
+
 ## FAQ
 
 ### How do I stop parallel Claude Code sessions from crashing my machine?
