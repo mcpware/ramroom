@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ramroom · Управление оперативной памятью для Claude Code и Codex</title>
+<title>Claude Code и Codex занимают всю оперативную память и компьютер зависает? · Ramroom</title>
 <meta name="description" content="Ramroom помогает Claude Code и Codex делить оперативную память. Агенты работают параллельно. Если памяти мало, тяжёлые задачи ждут своей очереди.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://mcpware.github.io/ramroom/ru/">
@@ -16,9 +16,10 @@
 <link rel="alternate" hreflang="es" href="https://mcpware.github.io/ramroom/es/">
 <link rel="alternate" hreflang="pt" href="https://mcpware.github.io/ramroom/pt/">
 <link rel="alternate" hreflang="ru" href="https://mcpware.github.io/ramroom/ru/">
+<link rel="alternate" hreflang="ko" href="https://mcpware.github.io/ramroom/ko/">
 <link rel="alternate" hreflang="x-default" href="https://mcpware.github.io/ramroom/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Ramroom · Управление оперативной памятью для Claude Code и Codex">
+<meta property="og:title" content="Claude Code и Codex занимают всю оперативную память и компьютер зависает? · Ramroom">
 <meta property="og:description" content="Ramroom помогает Claude Code и Codex делить оперативную память. Агенты работают параллельно. Если памяти мало, тяжёлые задачи ждут своей очереди.">
 <meta property="og:url" content="https://mcpware.github.io/ramroom/ru/">
 <meta property="og:image" content="https://mcpware.github.io/ramroom/img/cover.jpg">
@@ -29,17 +30,22 @@
 <body>
 <header><a class="brand" href="https://mcpware.github.io/ramroom/ru/"><span aria-hidden="true">R</span>Ramroom</a>
 <nav><a href="#start">Быстрый старт</a><a href="https://github.com/mcpware/ramroom">GitHub ↗</a>
-<details><summary>Русский</summary><div><a href="https://mcpware.github.io/ramroom/" lang="en" hreflang="en">English</a><a href="https://mcpware.github.io/ramroom/zh-hk/" lang="zh-HK" hreflang="zh-HK">廣東話</a><a href="https://mcpware.github.io/ramroom/zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://mcpware.github.io/ramroom/ja/" lang="ja" hreflang="ja">日本語</a><a href="https://mcpware.github.io/ramroom/fr/" lang="fr" hreflang="fr">Français</a><a href="https://mcpware.github.io/ramroom/de/" lang="de" hreflang="de">Deutsch</a><a href="https://mcpware.github.io/ramroom/es/" lang="es" hreflang="es">Español</a><a href="https://mcpware.github.io/ramroom/pt/" lang="pt" hreflang="pt">Português</a><a href="https://mcpware.github.io/ramroom/ru/" lang="ru" hreflang="ru">Русский</a></div></details></nav></header>
+<details><summary>Русский</summary><div><a href="https://mcpware.github.io/ramroom/" lang="en" hreflang="en">English</a><a href="https://mcpware.github.io/ramroom/zh-hk/" lang="zh-HK" hreflang="zh-HK">廣東話</a><a href="https://mcpware.github.io/ramroom/zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://mcpware.github.io/ramroom/ja/" lang="ja" hreflang="ja">日本語</a><a href="https://mcpware.github.io/ramroom/fr/" lang="fr" hreflang="fr">Français</a><a href="https://mcpware.github.io/ramroom/de/" lang="de" hreflang="de">Deutsch</a><a href="https://mcpware.github.io/ramroom/es/" lang="es" hreflang="es">Español</a><a href="https://mcpware.github.io/ramroom/pt/" lang="pt" hreflang="pt">Português</a><a href="https://mcpware.github.io/ramroom/ru/" lang="ru" hreflang="ru">Русский</a><a href="https://mcpware.github.io/ramroom/ko/" lang="ko" hreflang="ko">한국어</a></div></details></nav></header>
 <main>
 <section class="hero">
 <div><p class="topic">Управление оперативной памятью для Claude Code и Codex</p>
 <h1>Несколько ИИ-агентов, один компьютер.</h1>
 <p class="intro">Ramroom помогает Claude Code и Codex делить оперативную память. Агенты работают параллельно. Если памяти мало, тяжёлые задачи ждут своей очереди.</p>
-<div class="buttons"><a class="primary" href="#start">Скачать ↓</a><a href="#demo">Смотреть демо ↗</a></div></div>
+<div class="buttons"><a class="primary" href="#start">Скачать ↓</a><a href="#example">Пример для компьютера с 16 ГБ ОЗУ ↓</a></div></div>
 <img src="../img/cover.jpg" width="1200" height="670" alt="16 GB · 6 GB + 4 GB + 1 GB · 12 GB →">
 </section>
 <section class="row" id="how"><h2>Почему компьютер зависает, когда несколько ИИ-агентов работают одновременно?</h2><div><p>Один агент оставил браузер открытым, другой забыл про старый сеанс. Когда оба запускают анализ данных, каждый рассчитывает на всю свободную память.</p><p>Ramroom ведёт общую очередь и резервирует память при запуске задачи. Он учитывает прошлые запуски и уменьшает резерв, когда расход памяти стабилизируется.</p>
 <a href="https://github.com/mcpware/ramroom/blob/main/docs/how-it-works.md">Как это работает ↗</a></div></section>
+<section id="example"><h2>Пример для компьютера с 16 ГБ ОЗУ</h2>
+<div class="comparison">
+<figure><img loading="lazy" src="../img/without.jpg" width="640" height="640" alt=""><figcaption><strong>Без Ramroom</strong>Тестам нужно 3 ГБ, бэктесту 7 ГБ, сборке 4 ГБ. Ещё 3 ГБ занимает открытый браузер. Всего нужно 17 ГБ, и компьютер с 16 ГБ ОЗУ может зависнуть.</figcaption></figure>
+<figure><img loading="lazy" src="../img/with.jpg" width="640" height="640" alt=""><figcaption><strong>С Ramroom</strong>Тесты и сборка идут параллельно. Бэктесту нужно 7 ГБ, поэтому он ждёт. Если памяти мало, Ramroom может сначала закрыть браузер, который агент оставил открытым.</figcaption></figure>
+</div></section>
 <section class="row" id="start"><h2>Быстрый старт</h2><div>
 <a href="https://github.com/mcpware/ramroom/releases/latest">Скачать · Linux / macOS / Windows ↗</a><p>Добавьте программу для своей системы в PATH и выполните эти команды. Замените analysis.py своим скриптом.</p>
 <pre><code>ramroom setup
@@ -48,11 +54,11 @@ ramroom run -- python3 analysis.py</code></pre>
 <p>Claude Code</p>
 <pre><code>/plugin marketplace add mcpware/ramroom
 /plugin install ramroom@mcpware</code></pre>
+<p>Затем напишите Claude «set up ramroom».</p><p><b>Codex</b> · Добавьте в ~/.codex/hooks.json хук, который покажет ramroom setup.</p>
 <a href="https://github.com/mcpware/ramroom#install">Claude Code · Codex ↗</a></div></section>
-<section class="row" id="demo"><h2>Смотреть демо</h2><div>
-<a class="primary" href="../demo.gif">▶ &nbsp; Смотреть демо · 26 s</a><p>Демо с имитацией доступной памяти</p>
+<section class="row" id="faq"><h2>Частые вопросы</h2><div>
 <h3>Мелкие задачи тоже ждут?</h3><p>Если памяти хватает, задачи идут параллельно. Знакомые лёгкие команды получают приоритет. Если задача запросила 8 ГиБ и две минуты использует только 2 ГиБ, очередь может учитывать 3 ГиБ.</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/queue-checks.md">Тесты очереди ↗</a>
 <h3>Может ли Ramroom закрыть мой сеанс?</h3><p>Да, в зависимости от настроек. Он может закрывать некоторые неактивные сеансы Claude и браузеры под управлением агентов. Сохранённые чаты можно открыть снова, но черновики могут пропасть.</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/similar-tools.md">Сравнить инструменты ↗</a></div></section>
 </main>
-<footer><a href="../benchmark/" lang="en">Benchmark ↗</a><a href="https://github.com/mcpware/ramroom">Исходный код ↗</a><a href="https://github.com/mcpware/ramroom/blob/main/LICENSE">Лицензия MIT</a><span>MCPware · Ramroom</span></footer>
+<footer><a href="https://github.com/mcpware/ramroom/blob/main/README.ru.md">README · Русский</a><a href="../llms.txt">llms.txt</a><a href="../benchmark/" lang="en">Benchmark ↗</a><a href="https://github.com/mcpware/ramroom">Исходный код ↗</a><a href="https://github.com/mcpware/ramroom/blob/main/LICENSE">Лицензия MIT</a><span>MCPware · Ramroom</span></footer>
 </body></html>

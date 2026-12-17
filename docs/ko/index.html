@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code와 Codex가 RAM을 다 써서 컴퓨터가 멈춘다면? · Ramroom</title>
+<meta name="description" content="Ramroom은 Claude Code와 Codex가 메모리를 나눠 쓰도록 돕습니다. 여러 작업을 동시에 실행하다가 메모리가 부족해지면 용량이 큰 작업이 순서를 기다립니다.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://mcpware.github.io/ramroom/ko/">
+<link rel="alternate" hreflang="en" href="https://mcpware.github.io/ramroom/">
+<link rel="alternate" hreflang="zh-HK" href="https://mcpware.github.io/ramroom/zh-hk/">
+<link rel="alternate" hreflang="zh-Hans" href="https://mcpware.github.io/ramroom/zh-hans/">
+<link rel="alternate" hreflang="ja" href="https://mcpware.github.io/ramroom/ja/">
+<link rel="alternate" hreflang="fr" href="https://mcpware.github.io/ramroom/fr/">
+<link rel="alternate" hreflang="de" href="https://mcpware.github.io/ramroom/de/">
+<link rel="alternate" hreflang="es" href="https://mcpware.github.io/ramroom/es/">
+<link rel="alternate" hreflang="pt" href="https://mcpware.github.io/ramroom/pt/">
+<link rel="alternate" hreflang="ru" href="https://mcpware.github.io/ramroom/ru/">
+<link rel="alternate" hreflang="ko" href="https://mcpware.github.io/ramroom/ko/">
+<link rel="alternate" hreflang="x-default" href="https://mcpware.github.io/ramroom/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Claude Code와 Codex가 RAM을 다 써서 컴퓨터가 멈춘다면? · Ramroom">
+<meta property="og:description" content="Ramroom은 Claude Code와 Codex가 메모리를 나눠 쓰도록 돕습니다. 여러 작업을 동시에 실행하다가 메모리가 부족해지면 용량이 큰 작업이 순서를 기다립니다.">
+<meta property="og:url" content="https://mcpware.github.io/ramroom/ko/">
+<meta property="og:image" content="https://mcpware.github.io/ramroom/img/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "@id": "https://mcpware.github.io/ramroom/#ramroom", "name": "Ramroom", "url": "https://mcpware.github.io/ramroom/", "description": "Ramroom은 Claude Code와 Codex가 메모리를 나눠 쓰도록 돕습니다. 여러 작업을 동시에 실행하다가 메모리가 부족해지면 용량이 큰 작업이 순서를 기다립니다.", "image": "https://mcpware.github.io/ramroom/img/cover.jpg", "operatingSystem": ["Linux", "macOS", "Windows"], "applicationCategory": "DeveloperApplication", "license": "https://github.com/mcpware/ramroom/blob/main/LICENSE", "sameAs": "https://github.com/mcpware/ramroom", "downloadUrl": "https://github.com/mcpware/ramroom/releases/latest", "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"}}</script>
+</head>
+<body>
+<header><a class="brand" href="https://mcpware.github.io/ramroom/ko/"><span aria-hidden="true">R</span>Ramroom</a>
+<nav><a href="#start">시작하기</a><a href="https://github.com/mcpware/ramroom">GitHub ↗</a>
+<details><summary>한국어</summary><div><a href="https://mcpware.github.io/ramroom/" lang="en" hreflang="en">English</a><a href="https://mcpware.github.io/ramroom/zh-hk/" lang="zh-HK" hreflang="zh-HK">廣東話</a><a href="https://mcpware.github.io/ramroom/zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://mcpware.github.io/ramroom/ja/" lang="ja" hreflang="ja">日本語</a><a href="https://mcpware.github.io/ramroom/fr/" lang="fr" hreflang="fr">Français</a><a href="https://mcpware.github.io/ramroom/de/" lang="de" hreflang="de">Deutsch</a><a href="https://mcpware.github.io/ramroom/es/" lang="es" hreflang="es">Español</a><a href="https://mcpware.github.io/ramroom/pt/" lang="pt" hreflang="pt">Português</a><a href="https://mcpware.github.io/ramroom/ru/" lang="ru" hreflang="ru">Русский</a><a href="https://mcpware.github.io/ramroom/ko/" lang="ko" hreflang="ko">한국어</a></div></details></nav></header>
+<main>
+<section class="hero">
+<div><p class="topic">Claude Code와 Codex의 메모리 관리 도구</p>
+<h1>여러 AI 에이전트, 컴퓨터 한 대.</h1>
+<p class="intro">Ramroom은 Claude Code와 Codex가 메모리를 나눠 쓰도록 돕습니다. 여러 작업을 동시에 실행하다가 메모리가 부족해지면 용량이 큰 작업이 순서를 기다립니다.</p>
+<div class="buttons"><a class="primary" href="#start">다운로드 ↓</a><a href="#example">메모리 16GB인 컴퓨터의 예 ↓</a></div></div>
+<img src="../img/cover.jpg" width="1200" height="670" alt="16 GB · 6 GB + 4 GB + 1 GB · 12 GB →">
+</section>
+<section class="row" id="how"><h2>AI 에이전트를 여러 개 실행하면 왜 컴퓨터가 멈출까요?</h2><div><p>한 에이전트는 브라우저를 닫지 않고 다른 에이전트는 이전 세션을 열어 둡니다. 둘이 동시에 데이터 분석을 시작하면 같은 여유 메모리를 각자 쓸 수 있다고 판단합니다.</p><p>Ramroom은 공용 대기열에서 작업이 시작될 때 필요한 메모리를 예약합니다. 이전 실행 기록으로 필요한 양을 추정하고 사용량이 안정되면 여분의 예약을 풀어 줍니다.</p>
+<a href="https://github.com/mcpware/ramroom/blob/main/docs/how-it-works.md">작동 원리 ↗</a></div></section>
+<section id="example"><h2>메모리 16GB인 컴퓨터의 예</h2>
+<div class="comparison">
+<figure><img loading="lazy" src="../img/without.jpg" width="640" height="640" alt=""><figcaption><strong>Ramroom 사용 전</strong>테스트에 3GB, 백테스트에 7GB, 빌드에 4GB가 필요합니다. 열어 둔 브라우저도 3GB를 쓰고 있어 총 17GB가 필요합니다. 메모리가 16GB인 컴퓨터는 멈출 수 있습니다.</figcaption></figure>
+<figure><img loading="lazy" src="../img/with.jpg" width="640" height="640" alt=""><figcaption><strong>Ramroom 사용 후</strong>테스트와 빌드는 동시에 실행하고 7GB가 필요한 백테스트는 기다립니다. 메모리가 부족할 때 에이전트가 열어 둔 브라우저부터 닫도록 설정할 수 있습니다.</figcaption></figure>
+</div></section>
+<section class="row" id="start"><h2>시작하기</h2><div>
+<a href="https://github.com/mcpware/ramroom/releases/latest">다운로드 · Linux / macOS / Windows ↗</a><p>운영체제에 맞는 실행 파일을 PATH에 등록된 폴더에 넣고 아래 명령을 실행하세요. analysis.py는 실제 사용할 스크립트 이름으로 바꾸세요.</p>
+<pre><code>ramroom setup
+ramroom board
+ramroom run -- python3 analysis.py</code></pre>
+<p>Claude Code</p>
+<pre><code>/plugin marketplace add mcpware/ramroom
+/plugin install ramroom@mcpware</code></pre>
+<p>그다음 Claude에게 “set up ramroom”이라고 입력하세요.</p><p><b>Codex</b> · ramroom setup이 안내하는 훅을 ~/.codex/hooks.json에 추가하세요.</p>
+<a href="https://github.com/mcpware/ramroom#install">Claude Code · Codex ↗</a></div></section>
+<section class="row" id="faq"><h2>자주 묻는 질문</h2><div>
+<h3>작은 작업도 기다려야 하나요?</h3><p>메모리가 충분하면 여러 작업이 동시에 실행됩니다. 가벼운 명령은 먼저 실행할 수 있습니다. 8 GiB를 요청한 작업이 2분 동안 2 GiB만 사용하면 대기열에서 예약량을 3 GiB로 줄일 수 있습니다.</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/queue-checks.md">대기열 테스트 ↗</a>
+<h3>세션이 종료될 수 있나요?</h3><p>설정에 따라 사용하지 않는 Claude 세션이나 자동화 브라우저를 닫을 수 있습니다. 저장된 대화는 다시 열 수 있지만 보내지 않은 글은 사라질 수 있습니다.</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/similar-tools.md">다른 도구와 비교 ↗</a></div></section>
+</main>
+<footer><a href="https://github.com/mcpware/ramroom/blob/main/README.ko.md">README · 한국어</a><a href="../llms.txt">llms.txt</a><a href="../benchmark/" lang="en">Benchmark ↗</a><a href="https://github.com/mcpware/ramroom">소스 코드 ↗</a><a href="https://github.com/mcpware/ramroom/blob/main/LICENSE">MIT 라이선스</a><span>MCPware · Ramroom</span></footer>
+</body></html>

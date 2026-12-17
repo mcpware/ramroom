@@ -45,3 +45,14 @@ pre{font-size:13px;padding:14px}
 footer span{margin:0}
 }
 @media(max-width:420px){nav>a{display:none}.buttons{font-size:15px}.primary{padding:12px 15px}}
+#example{padding:clamp(42px,6vw,72px) 0;border-bottom:1px solid var(--line)}
+.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5%;margin-top:24px}
+.comparison figure{margin:0}
+.comparison img{display:block;width:100%;height:auto}
+.comparison figcaption{border-top:2px solid;padding:16px 0}
+.comparison strong{display:block;font-size:1.25em;color:var(--sea);margin-bottom:6px}
+.comparison figure:first-child strong{color:#9c371b}
+#faq h3:first-child{margin-top:0}
+:lang(ko) :is(h1,h2,h3){line-height:1.25;word-break:keep-all;letter-spacing:-.02em}
+h1,h2,h3,.row p,figcaption,.buttons a{overflow-wrap:anywhere}
+@media(max-width:620px){.comparison{grid-template-columns:100%;gap:24px}}

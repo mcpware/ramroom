@@ -2,17 +2,21 @@
 
 # Ramroom
 
-[English](https://mcpware.github.io/ramroom/) · [廣東話](https://mcpware.github.io/ramroom/zh-hk/) · [简体中文](https://mcpware.github.io/ramroom/zh-hans/) · [日本語](https://mcpware.github.io/ramroom/ja/) · [Deutsch](https://mcpware.github.io/ramroom/de/) · [Español](https://mcpware.github.io/ramroom/es/) · [Français](https://mcpware.github.io/ramroom/fr/) · [Português](https://mcpware.github.io/ramroom/pt/) · [Русский](https://mcpware.github.io/ramroom/ru/)
+**README · 10 languages**
+
+[English](README.md) · **廣東話** · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt.md) · [Русский](README.ru.md)
 
 ### Claude Code 同 Codex 共用一部機，點樣避免爆 RAM？
 
 幾個 AI 照樣一齊做嘢，唔夠 RAM 先叫大工作排隊。
 
-[睇 26 秒示範](#實際跑起嚟) · [點解整 Ramroom](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [試吓排隊測試](docs/queue-checks.md)
+[點解整 Ramroom](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [試吓排隊測試](docs/queue-checks.md)
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
 **[安裝](#安裝) · [點樣運作](docs/how-it-works.zh-HK.md) · [同其他工具比](docs/similar-tools.zh-HK.md) · [設計嘅根據](docs/design-sources.zh-HK.md) · [English](README.md)**
+
+[廣東話 · Ramroom ↗](https://mcpware.github.io/ramroom/zh-hk/)
 
 </div>
 
@@ -79,8 +83,8 @@ build       4 GB  │
 
 ```
 跑測試      3 GB  行緊
-回測        7 GB  行緊
-build       4 GB  排隊：「大約 06:31 輪到你」
+回測        7 GB  排隊：「大約 06:31 輪到你」
+build       4 GB  行緊
 舊 browser  3 GB  唔夠位就最先熄
 → 盡量留位畀其他工作*
 ```
@@ -109,13 +113,7 @@ build       4 GB  排隊：「大約 06:31 輪到你」
 <tr><td align="center" colspan="2"><img src="docs/img/runaway.jpg" alt="帶位員用望遠鏡睇住一個每分鐘都脹大嘅 job，手放喺暫停掣上" width="400"><br><sub>一路脹大嘅 job 會被標出嚟，或者暫停</sub></td></tr>
 </table>
 
-## 實際跑起嚟
-
-一個 AI 做緊回測，另一個想訓練模型。Ramroom 會等回測完咗先開訓練。示範固定咗可用 RAM，方便重現同一個情況。
-
-![另一個 session 嘅 7 GB 回測行緊，訓練 job 排隊，收到預計幾時輪到，之後自己開始](docs/demo.gif)
-
-<sub>模擬示範：用測試設定將可用 RAM 固定喺 13 GB，等每次排隊情況都一樣；指令、訊息同等待都係真嘅 ramroom。</sub>
+## 平時點用
 
 冇位嗰陣，AI 會見到呢段（訊息預設係英文，設定 `language = "yue"` 就用廣東話）：
 
@@ -124,8 +122,6 @@ $ ramroom run --mem 6G -- python3 train.py
 ramroom: queued (#1) train.py: not enough RAM: 13000 MB free − 4658 MB reserved by running jobs, not used yet (shared buffer) − this job 6144 MB = 2198 MB, must keep ≥4096 MB; expected around 16:17 (when backtest ends); with 4.1 GB or less it would start now (--mem 4.1G)
 ramroom: waited 10 s, starting now: train.py
 ```
-
-## 平時點用
 
 ```
 ramroom run --mem 3G -- python3 train.py   # 大 job 排隊

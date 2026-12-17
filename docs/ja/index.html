@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ramroom · Claude Code と Codex のメモリ管理ツール</title>
+<title>Claude Code と Codex でメモリ不足？PC が固まるときの対処法 · Ramroom</title>
 <meta name="description" content="Ramroom は Claude Code と Codex のメモリ使用を調整します。AI は並行して作業を続け、メモリが足りないときは重い処理が順番を待ちます。">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://mcpware.github.io/ramroom/ja/">
@@ -16,9 +16,10 @@
 <link rel="alternate" hreflang="es" href="https://mcpware.github.io/ramroom/es/">
 <link rel="alternate" hreflang="pt" href="https://mcpware.github.io/ramroom/pt/">
 <link rel="alternate" hreflang="ru" href="https://mcpware.github.io/ramroom/ru/">
+<link rel="alternate" hreflang="ko" href="https://mcpware.github.io/ramroom/ko/">
 <link rel="alternate" hreflang="x-default" href="https://mcpware.github.io/ramroom/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Ramroom · Claude Code と Codex のメモリ管理ツール">
+<meta property="og:title" content="Claude Code と Codex でメモリ不足？PC が固まるときの対処法 · Ramroom">
 <meta property="og:description" content="Ramroom は Claude Code と Codex のメモリ使用を調整します。AI は並行して作業を続け、メモリが足りないときは重い処理が順番を待ちます。">
 <meta property="og:url" content="https://mcpware.github.io/ramroom/ja/">
 <meta property="og:image" content="https://mcpware.github.io/ramroom/img/cover.jpg">
@@ -29,17 +30,22 @@
 <body>
 <header><a class="brand" href="https://mcpware.github.io/ramroom/ja/"><span aria-hidden="true">R</span>Ramroom</a>
 <nav><a href="#start">使い方</a><a href="https://github.com/mcpware/ramroom">GitHub ↗</a>
-<details><summary>日本語</summary><div><a href="https://mcpware.github.io/ramroom/" lang="en" hreflang="en">English</a><a href="https://mcpware.github.io/ramroom/zh-hk/" lang="zh-HK" hreflang="zh-HK">廣東話</a><a href="https://mcpware.github.io/ramroom/zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://mcpware.github.io/ramroom/ja/" lang="ja" hreflang="ja">日本語</a><a href="https://mcpware.github.io/ramroom/fr/" lang="fr" hreflang="fr">Français</a><a href="https://mcpware.github.io/ramroom/de/" lang="de" hreflang="de">Deutsch</a><a href="https://mcpware.github.io/ramroom/es/" lang="es" hreflang="es">Español</a><a href="https://mcpware.github.io/ramroom/pt/" lang="pt" hreflang="pt">Português</a><a href="https://mcpware.github.io/ramroom/ru/" lang="ru" hreflang="ru">Русский</a></div></details></nav></header>
+<details><summary>日本語</summary><div><a href="https://mcpware.github.io/ramroom/" lang="en" hreflang="en">English</a><a href="https://mcpware.github.io/ramroom/zh-hk/" lang="zh-HK" hreflang="zh-HK">廣東話</a><a href="https://mcpware.github.io/ramroom/zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://mcpware.github.io/ramroom/ja/" lang="ja" hreflang="ja">日本語</a><a href="https://mcpware.github.io/ramroom/fr/" lang="fr" hreflang="fr">Français</a><a href="https://mcpware.github.io/ramroom/de/" lang="de" hreflang="de">Deutsch</a><a href="https://mcpware.github.io/ramroom/es/" lang="es" hreflang="es">Español</a><a href="https://mcpware.github.io/ramroom/pt/" lang="pt" hreflang="pt">Português</a><a href="https://mcpware.github.io/ramroom/ru/" lang="ru" hreflang="ru">Русский</a><a href="https://mcpware.github.io/ramroom/ko/" lang="ko" hreflang="ko">한국어</a></div></details></nav></header>
 <main>
 <section class="hero">
 <div><p class="topic">Claude Code と Codex のメモリ管理ツール</p>
 <h1>複数の AI を、1 台の PC で。</h1>
 <p class="intro">Ramroom は Claude Code と Codex のメモリ使用を調整します。AI は並行して作業を続け、メモリが足りないときは重い処理が順番を待ちます。</p>
-<div class="buttons"><a class="primary" href="#start">ダウンロード ↓</a><a href="#demo">デモを見る ↗</a></div></div>
+<div class="buttons"><a class="primary" href="#start">ダウンロード ↓</a><a href="#example">メモリ 16 GB の PC の例 ↓</a></div></div>
 <img src="../img/cover.jpg" width="1200" height="670" alt="16 GB · 6 GB + 4 GB + 1 GB · 12 GB →">
 </section>
 <section class="row" id="how"><h2>複数の AI を動かすと PC が固まるのはなぜ？</h2><div><p>一方がブラウザを閉じ忘れ、もう一方は古いセッションを開いたまま。同時にデータ分析を始めると、どちらも同じ空きメモリを使えると判断してしまいます。</p><p>Ramroom は共通のキューで開始時にメモリを予約します。過去のコマンドから必要量を学び、使用量が安定すると余分な予約を解放します。</p>
 <a href="https://github.com/mcpware/ramroom/blob/main/docs/how-it-works.md">仕組み ↗</a></div></section>
+<section id="example"><h2>メモリ 16 GB の PC の例</h2>
+<div class="comparison">
+<figure><img loading="lazy" src="../img/without.jpg" width="640" height="640" alt=""><figcaption><strong>Ramroom なし</strong>テストに 3 GB、バックテストに 7 GB、ビルドに 4 GB。開いたままのブラウザが 3 GB 使っていると、合計 17 GB になり、メモリ 16 GB の PC が固まることがあります。</figcaption></figure>
+<figure><img loading="lazy" src="../img/with.jpg" width="640" height="640" alt=""><figcaption><strong>Ramroom あり</strong>テストとビルドは並行して実行し、7 GB のバックテストは順番を待ちます。メモリが足りないときは、AI が閉じ忘れたブラウザを先に終了するよう設定できます。</figcaption></figure>
+</div></section>
 <section class="row" id="start"><h2>使い方</h2><div>
 <a href="https://github.com/mcpware/ramroom/releases/latest">ダウンロード · Linux / macOS / Windows ↗</a><p>お使いの OS 用の実行ファイルを PATH に置き、以下のコマンドを実行します。analysis.py はご自分のスクリプトに置き換えてください。</p>
 <pre><code>ramroom setup
@@ -48,11 +54,11 @@ ramroom run -- python3 analysis.py</code></pre>
 <p>Claude Code</p>
 <pre><code>/plugin marketplace add mcpware/ramroom
 /plugin install ramroom@mcpware</code></pre>
+<p>次に Claude に「set up ramroom」と伝えます。</p><p><b>Codex</b> · ramroom setup の案内に従い、~/.codex/hooks.json にフックを追加します。</p>
 <a href="https://github.com/mcpware/ramroom#install">Claude Code · Codex ↗</a></div></section>
-<section class="row" id="demo"><h2>デモを見る</h2><div>
-<a class="primary" href="../demo.gif">▶ &nbsp; デモを見る · 26 s</a><p>空きメモリの値はデモ用です</p>
+<section class="row" id="faq"><h2>よくある質問</h2><div>
 <h3>小さな処理も待ちますか？</h3><p>空きがあれば並行して実行できます。軽いと分かっているコマンドは優先されます。8 GiB を申請しても使用量が 2 GiB で 2 分間安定すれば、キューでは 3 GiB として扱えます。</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/queue-checks.md">キューのテスト ↗</a>
 <h3>セッションが閉じられることはありますか？</h3><p>設定により、条件を満たす休止中の Claude セッションや自動操作中のブラウザを閉じます。保存した会話は再開できますが、未送信の文章は失われることがあります。</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/similar-tools.md">他のツールと比較 ↗</a></div></section>
 </main>
-<footer><a href="../benchmark/" lang="en">Benchmark ↗</a><a href="https://github.com/mcpware/ramroom">ソースコード ↗</a><a href="https://github.com/mcpware/ramroom/blob/main/LICENSE">MIT ライセンス</a><span>MCPware · Ramroom</span></footer>
+<footer><a href="https://github.com/mcpware/ramroom/blob/main/README.ja.md">README · 日本語</a><a href="../llms.txt">llms.txt</a><a href="../benchmark/" lang="en">Benchmark ↗</a><a href="https://github.com/mcpware/ramroom">ソースコード ↗</a><a href="https://github.com/mcpware/ramroom/blob/main/LICENSE">MIT ライセンス</a><span>MCPware · Ramroom</span></footer>
 </body></html>

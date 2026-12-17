@@ -2,17 +2,21 @@
 
 # Ramroom
 
-[English](https://mcpware.github.io/ramroom/) · [廣東話](https://mcpware.github.io/ramroom/zh-hk/) · [简体中文](https://mcpware.github.io/ramroom/zh-hans/) · [日本語](https://mcpware.github.io/ramroom/ja/) · [Deutsch](https://mcpware.github.io/ramroom/de/) · [Español](https://mcpware.github.io/ramroom/es/) · [Français](https://mcpware.github.io/ramroom/fr/) · [Português](https://mcpware.github.io/ramroom/pt/) · [Русский](https://mcpware.github.io/ramroom/ru/)
+**README · 10 languages**
+
+**English** · [廣東話](README.zh-HK.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt.md) · [Русский](README.ru.md)
 
 ### A shared RAM queue for Claude Code and Codex
 
 Your agents keep working together. Heavy commands wait their turn when RAM runs low.
 
-[Watch the 26-second demo](#see-it-run) · [Why I built it](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [Try the queue tests](docs/queue-checks.md)
+[Why I built it](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [Try the queue tests](docs/queue-checks.md)
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
 **[Install](#install) · [How it works](docs/how-it-works.md) · [vs. similar tools](docs/similar-tools.md) · [Where the design comes from](docs/design-sources.md) · [廣東話](README.zh-HK.md)**
+
+[English · Ramroom ↗](https://mcpware.github.io/ramroom/)
 
 </div>
 
@@ -79,8 +83,8 @@ old browser  3 GB  ┘
 
 ```
 test suite   3 GB  runs
-backtest     7 GB  runs
-build        4 GB  waits: "your turn ~06:31"
+backtest     7 GB  waits: "your turn ~06:31"
+build        4 GB  runs
 old browser  3 GB  closed first if RAM runs short
 → leaves room for the next task when it can*
 ```
@@ -109,13 +113,7 @@ Two defaults you should know about: ramroom may close a Claude session idle for 
 <tr><td align="center" colspan="2"><img src="docs/img/runaway.jpg" alt="The usher watches a balloon-like job grow every minute, hand over a pause button" width="400"><br><sub>A job that keeps growing gets flagged, or paused</sub></td></tr>
 </table>
 
-## See it run
-
-One agent is running a backtest. Another wants to train a model. The training command waits until the backtest finishes, then starts automatically. The demo uses simulated free memory.
-
-![A training job waits while another session's 7 GB backtest runs, is told when its turn comes, then starts by itself](docs/demo.gif)
-
-<sub>Simulated demo: free RAM is pinned at 13 GB by a test setting so the queue looks the same every time. The commands, messages and waiting are real ramroom.</sub>
+## Day to day
 
 What the agent sees when there isn't room yet:
 
@@ -124,8 +122,6 @@ $ ramroom run --mem 6G -- python3 train.py
 ramroom: queued (#1) train.py: not enough RAM: 13000 MB free − 4658 MB reserved by running jobs, not used yet (shared buffer) − this job 6144 MB = 2198 MB, must keep ≥4096 MB; expected around 16:17 (when backtest ends); with 4.1 GB or less it would start now (--mem 4.1G)
 ramroom: waited 10 s, starting now: train.py
 ```
-
-## Day to day
 
 ```
 ramroom run --mem 3G -- python3 train.py   # queue a heavy command

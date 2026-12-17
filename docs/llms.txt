@@ -5,7 +5,7 @@
 ## Getting started
 
 - [Install Ramroom](https://github.com/mcpware/ramroom#install) for Claude Code, Codex or a terminal.
-- [Quick start and demo](https://mcpware.github.io/ramroom/) with guides in nine languages.
+- [Quick start and illustrated example](https://mcpware.github.io/ramroom/) with guides in ten languages.
 - [Releases](https://github.com/mcpware/ramroom/releases) with downloadable binaries.
 
 ## How it works

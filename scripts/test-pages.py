@@ -1,5 +1,6 @@
 """Check the public HTML links, language map and sitemap without a browser."""
 import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
@@ -56,7 +57,19 @@ for url, path in pages.items():
     assert doc.heading == 1 and doc.desc and doc.canonical == [url], url
     parsed[url] = doc
 langs = {p.lang: u for u, p in parsed.items() if p.app}
-assert len(langs) == 9
+assert set(langs) == {'en', 'zh-HK', 'zh-Hans', 'ja', 'ko', 'fr', 'de', 'es', 'pt', 'ru'}
+readmes = {lang: ('README.md' if lang == 'en' else f'README.{lang}.md') for lang in langs}
+for lang, name in readmes.items():
+    text = (root.parent / name).read_text()
+    links = set(re.findall(r'\((README[^)]*\.md)\)', text))
+    assert set(readmes.values()) - {name} <= links, name
+    assert langs[lang] in text and 'demo.gif' not in text, name
+    for item in ['docs/img/without.jpg', 'docs/img/with.jpg', '/plugin install ramroom@mcpware']:
+        assert item in text, (name, item)
+    doc = parsed[langs[lang]]
+    assert {'faq', 'example', 'start'} <= doc.ids
+    assert not any('demo.gif' in link for link in doc.targets)
+    assert 'https://github.com/mcpware/ramroom/blob/main/' + name in doc.targets
 for url, doc in parsed.items():
     if doc.app:
         assert doc.langs == {**langs, 'x-default': base}
