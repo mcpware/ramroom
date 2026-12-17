@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1] / 'docs'
 base = 'https://mcpware.github.io/ramroom/'
+assert (root / 'llms.txt').read_bytes() == (root.parent / 'llms.txt').read_bytes()
 urls = {n.text for n in ET.parse(root / 'sitemap.xml').findall('.//{*}loc')}
 pages = {base + str(p.relative_to(root)).removesuffix('index.html'): p for p in root.rglob('index.html')}
 assert urls == pages.keys()

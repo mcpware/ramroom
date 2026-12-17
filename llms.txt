@@ -1,0 +1,16 @@
+# Ramroom
+
+> Ramroom is a shared RAM queue for Claude Code, Codex and terminal jobs on Linux, macOS and Windows. Commands started through `ramroom run` reserve memory before they start, so two agents cannot both claim the same free RAM.
+
+## Getting started
+
+- [Install Ramroom](https://github.com/mcpware/ramroom#install) for Claude Code, Codex or a terminal.
+- [Quick start and demo](https://mcpware.github.io/ramroom/) with guides in nine languages.
+- [Releases](https://github.com/mcpware/ramroom/releases) with downloadable binaries.
+
+## How it works
+
+- [Memory estimates and cleanup](https://github.com/mcpware/ramroom/blob/main/docs/how-it-works.md) describes how Ramroom uses past runs and what it can close. Check settings before enabling cleanup. Unsent text can be lost.
+- [Queue checks](https://github.com/mcpware/ramroom/blob/main/docs/queue-checks.md) explains simultaneous reservations and overestimates.
+- [Benchmark](https://mcpware.github.io/ramroom/benchmark/) covers the controlled test and its limits.
+- [Similar tools](https://github.com/mcpware/ramroom/blob/main/docs/similar-tools.md) compares approaches to memory pressure.
