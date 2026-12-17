@@ -28,15 +28,17 @@ func copyPlugin(t *testing.T, version string) string {
 	return dir
 }
 
-// Front-end QA S2: the plugin launcher keeps $CLAUDE_PLUGIN_DATA/bin/ramroom
+// Front-end QA S2: the plugin launcher keeps <cache>/ramroom/bin/ramroom
 // pointing at the current version, moves it on a version change, and tells
 // the binary the stable path (RAMROOM_STABLE_BIN). The binaries are already
-// in place, so nothing is downloaded.
+// in place, so nothing is downloaded. $CLAUDE_PLUGIN_DATA points at an empty
+// folder: the launcher must not use it (the AI's shell does not get it).
 func TestS2LauncherStablePath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the sh launcher is tested on Linux and macOS")
 	}
-	data := t.TempDir()
+	cache := t.TempDir()
+	data := filepath.Join(cache, "ramroom")
 	bin := filepath.Join(data, "bin")
 	os.MkdirAll(bin, 0o755)
 	fake := func(version string) string {
@@ -46,7 +48,7 @@ func TestS2LauncherStablePath(t *testing.T) {
 	}
 	run := func(plugin string) string {
 		c := exec.Command("sh", filepath.Join(plugin, "ramroom"), "version")
-		c.Env = append(os.Environ(), "CLAUDE_PLUGIN_DATA="+data, "RAMROOM_DEV_BIN=")
+		c.Env = append(os.Environ(), "XDG_CACHE_HOME="+cache, "CLAUDE_PLUGIN_DATA="+t.TempDir(), "RAMROOM_DEV_BIN=")
 		out, err := c.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %s", err, out)
@@ -99,7 +101,7 @@ func TestS2SetupPrintsStablePath(t *testing.T) {
 	}
 	// the hook is printed as JSON, so a Windows path shows up quoted and with \\
 	inJSON := func(exe string) string {
-		b, _ := json.Marshal(shellQuote(exe) + " hint --codex")
+		b, _ := json.Marshal(codexHookQuote(exe) + " hint --codex")
 		return string(b)
 	}
 	t.Setenv("RAMROOM_STABLE_BIN", stable)

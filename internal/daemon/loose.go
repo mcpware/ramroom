@@ -56,8 +56,8 @@ func isRamroom(p plat.Proc) bool {
 }
 
 // looseJobs: every child of an AI process that is not an AI process itself,
-// with its whole subtree, leaving out ramroom subtrees (already §7 jobs).
-func looseJobs(procs []plat.Proc) []*looseJob {
+// with its whole subtree, leaving out ramroom machinery and registered job subtrees.
+func looseJobs(procs []plat.Proc, registered map[int]bool) []*looseJob {
 	by := map[int]plat.Proc{}
 	kids := map[int][]plat.Proc{}
 	for _, p := range procs {
@@ -66,7 +66,7 @@ func looseJobs(procs []plat.Proc) []*looseJob {
 	}
 	var collect func(p plat.Proc, depth int, out *[]plat.Proc)
 	collect = func(p plat.Proc, depth int, out *[]plat.Proc) {
-		if depth > 64 || isRamroom(p) {
+		if depth > 64 || isAI(p) || registered[p.PID] || isRamroom(p) {
 			return
 		}
 		*out = append(*out, p)
@@ -77,7 +77,7 @@ func looseJobs(procs []plat.Proc) []*looseJob {
 	var out []*looseJob
 	for _, p := range procs {
 		parent, ok := by[p.PPID]
-		if !ok || !isAI(parent) || isAI(p) || isRamroom(p) {
+		if !ok || !isAI(parent) || isAI(p) || registered[p.PID] || isRamroom(p) {
 			continue
 		}
 		lj := &looseJob{key: fmt.Sprintf("loose-%d-%d", p.PID, p.Start), root: p, label: runner.DeriveLabel(p.Args)}
@@ -130,7 +130,35 @@ func (d *Daemon) jobProcs(j *state.Job, procs []plat.Proc) []plat.Proc {
 	return out
 }
 
-func (d *Daemon) checkLoose(mi plat.MemInfo, now float64) {
+// registeredPIDs applies jobProcs' membership rules to all running jobs in one pass.
+func (d *Daemon) registeredPIDs(jobs []*state.Job, procs []plat.Proc) map[int]bool {
+	units := map[string]bool{}
+	pgroups := map[int]bool{}
+	for _, j := range jobs {
+		switch j.Handle.Mode {
+		case "systemd":
+			if j.Handle.Unit != "" {
+				units[j.Handle.Unit] = true
+			}
+		case "pgroup":
+			if j.Handle.PGID > 0 {
+				pgroups[j.Handle.PGID] = true
+			}
+		}
+	}
+	if len(units) == 0 && len(pgroups) == 0 {
+		return nil
+	}
+	pids := map[int]bool{}
+	for _, p := range procs {
+		if pgroups[p.PGID] || (len(units) > 0 && units[d.P.UnitOfPID(p.PID)]) {
+			pids[p.PID] = true
+		}
+	}
+	return pids
+}
+
+func (d *Daemon) checkLoose(jobs []*state.Job, mi plat.MemInfo, now float64) {
 	if now-d.lastLoose < looseSampleS {
 		return
 	}
@@ -142,7 +170,7 @@ func (d *Daemon) checkLoose(mi plat.MemInfo, now float64) {
 	}
 	seen := map[string]bool{}
 	cur := map[string]*looseJob{}
-	for _, lj := range looseJobs(procs) {
+	for _, lj := range looseJobs(procs, d.registeredPIDs(jobs, procs)) {
 		seen[lj.key] = true
 		cur[lj.key] = lj
 		d.runaway.add(lj.key, now, lj.mb)
@@ -162,7 +190,9 @@ func (d *Daemon) checkLoose(mi plat.MemInfo, now float64) {
 		d.runaway.why[lj.key] = why
 		lj.owner = d.T.SessionOfAncestor(procs, lj.root.PID)
 		cmd := trunc(strings.Join(lj.big.Args, " "), 120)
-		d.raiseOOM(lj.key, lj.tree)
+		if !d.C.GuardedEmergency {
+			d.raiseOOM(lj.key, lj.tree)
+		}
 		ev := "runaway_observed"
 		if d.C.RunawayAction == "act" {
 			ev = "runaway"
@@ -191,33 +221,26 @@ func (d *Daemon) checkLoose(mi plat.MemInfo, now float64) {
 	d.loose = cur
 }
 
-// looseStep: tier 0 for flagged loose jobs (act only): stop the whole tree.
-func (d *Daemon) looseStep() *Action {
-	keys := make([]string, 0, len(d.loose))
-	for k := range d.loose {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		lj := d.loose[k]
-		if !d.runaway.flagged[k] || d.done(k) || !d.P.ProcAlive(lj.root.PID, lj.root.Start) {
-			continue
+// Never target a protected service or a reused PID. Skip the entire tree if uncertain.
+func (d *Daemon) safeLoose(lj *looseJob) bool {
+	for _, p := range lj.tree {
+		if isAI(p) || d.C.NeverStopUnits[d.P.UnitOfPID(p.PID)] || !d.P.ProcAlive(p.PID, p.Start) {
+			return false
 		}
-		tree := lj.tree
-		return d.act("0-runaway", k, fmt.Sprintf(msg.T("失控（%s），冇經 ramroom，pid %d %s", "runaway (%s), not started through ramroom, pid %d %s"),
-			d.runaway.why[k], lj.big.PID, trunc(strings.Join(lj.big.Args, " "), 60)),
-			func() error {
-				var first error
-				for _, q := range tree {
-					key := fmt.Sprintf("proc-%d", q.PID)
-					d.stopping[key] = d.Now()
-					d.procStop[key] = q
-					if err := d.P.StopProc(q.PID, q.Start, false); err != nil && first == nil {
-						first = err
-					}
-				}
-				return first
-			})
 	}
-	return nil
+	return len(lj.tree) > 0
+}
+
+// Stop the whole loose tree and escalate surviving processes after the timeout.
+func (d *Daemon) stopLoose(lj *looseJob) error {
+	var first error
+	for _, q := range lj.tree {
+		key := fmt.Sprintf("proc-%d", q.PID)
+		d.stopping[key] = d.Now()
+		d.procStop[key] = q
+		if err := d.P.StopProc(q.PID, q.Start, false); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }

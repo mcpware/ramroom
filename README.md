@@ -2,7 +2,7 @@
 
 # ramroom
 
-### Run ten Claude Code and Codex sessions on one laptop without it freezing.
+### Give your AI agents a shared queue for RAM.
 
 Heavy commands wait until there's enough free memory, then run.
 
@@ -70,7 +70,7 @@ test suite   3 GB  runs
 backtest     7 GB  runs
 build        4 GB  waits: "your turn ~06:31"
 old browser  3 GB  closed first if RAM runs short
-→ never drops under the floor you set*
+→ leaves room for the next task when it can*
 ```
 
 </td></tr>
@@ -83,10 +83,10 @@ old browser  3 GB  closed first if RAM runs short
 <p align="center"><img src="docs/img/funnel.jpg" alt="Robots toss 3, 7, 4 and 1 GB boxes into a glass funnel above a laptop. The boxes queue at the neck as the usher turns a valve to release one at a time. The RAM bar stays below the dashed line." width="720"></p>
 
 - **Heavy commands queue.** An agent runs a heavy command as `ramroom run -- <cmd>`. If there's room it starts right away and acts exactly like the plain command. If not, it waits, and the agent gets a rough time for when it can start.
-- **It learns real sizes.** ramroom remembers how much memory each command used last time. So the next run reserves the real number, even if the AI guessed too low.
+- **It learns from earlier runs.** Ramroom uses recent memory peaks and command arguments to estimate how much to reserve.
 - **Cheapest things close first.** If memory still gets tight, it closes things in the order you picked. By default that's browsers an AI forgot about, then Claude sessions nobody has touched for an hour, then jobs that can pick up where they stopped, and everything else last.
 - **The agent hears about it.** When a background job finishes, gets queued or gets killed, the session that started it gets a notice, so Claude can handle it while you're away.
-- **Runaways get flagged.** If a job keeps growing every minute and would fill the machine within ten, ramroom flags it. You can let it pause the job too.
+- **See the queue.** Run `ramroom board` to see what is running, waiting and finished. See [0.2 settings](docs/0.2.md) for optional safeguards.
 - **Small commands never wait.** `ls`, `git status` or a quick script run straight through. Only the heavy ones go through the queue.
 
 Two defaults you should know about: ramroom may close a Claude session idle for over an hour (history stays, `ramroom resume <name>` brings it back), and browsers an AI is driving. Browsers you opened yourself are never touched. Setup asks about both.
@@ -150,8 +150,8 @@ ramroom (then called ramd) went live on my laptop on 16 November. The kernel log
 
 | | 1–15 Nov, without it | 16–29 Nov, with it |
 |---|---|---|
-| times the whole machine ran out of memory and the kernel had to kill something | 15, on 4 different days (9 of them in one night, 5 Nov) | 3, all on the night of 23 Nov. None in the 6 days since. (One more on 16 Nov happened that morning, before ramroom first started.) |
-| hard resets (held the power button, no clean shutdown) | 1, the same night as those 9 kills | 0. The laptop has stayed up since 8 November |
+| processes killed when the whole laptop ran out of RAM | 15 across 5 incidents | 3 in one incident after startup. One additional process died before startup on 16 Nov. |
+| forced resets recorded in these periods | 1 | 0 |
 
 Two caveats. A full freeze doesn't always leave a log line, because the machine can lock up before the kernel's OOM killer acts, so the first row is a floor. And I didn't run identical work in both halves, so this is not a controlled test. The counts come from `/var/log/kern.log*` and `last -x`, through `analysis/前後對比.py` in the machine-coordination repo.
 
@@ -175,11 +175,11 @@ It gets SIGTERM (Ctrl+Break on Windows) and 60 seconds to save. With `--checkpoi
 
 ### Does it work with Codex or other agents?
 
-Yes for queueing and stopping; any command can go through `ramroom run`. Closing and reopening idle sessions and pushed notices are Claude Code only for now.
+Any command can queue. Linux users can opt into [idle Codex recovery](docs/0.2.md) for local terminals in detached tmux. Direct notifications still require Claude Code.
 
 ## Status
 
-0.1.0, first public release, tested end to end on Linux (with and without systemd), macOS and Windows. Expect rough edges and please [open an issue](https://github.com/mcpware/ramroom/issues) when you hit one.
+0.2.0 is an early release. Linux integration tests ran on the release source. macOS and Windows binaries were cross-compiled, without a native runtime test for this version.
 
 By the authors of [PokeClaw](https://github.com/agents-io/PokeClaw) (1,180★) and [Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer) (395★).
 

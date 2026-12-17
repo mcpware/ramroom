@@ -84,6 +84,21 @@ func TestT5Order(t *testing.T) {
 	}
 }
 
+func TestStopFirstSkipsZombieChrome(t *testing.T) {
+	e := testkit.New(t)
+	e.C.StopFirst = []config.StopFirst{{Name: "chrome", Process: "chrome", When: "danger"}}
+	e.AddProc("chrome", nil, 0, 1)
+	e.F.Proc[len(e.F.Proc)-1].Zombie = true
+	d := newD(e)
+	if a := d.Step(4, false); a != nil {
+		t.Fatalf("zombie alone triggered action: %+v", a)
+	}
+	live := e.AddProc("chrome", []string{"chrome"}, 700, 1)
+	if a := d.Step(4, false); a == nil || a.Tier != "1-stop-first" || a.Target != fmt.Sprintf("proc-%d", live) {
+		t.Fatalf("wanted live Chrome PID %d, got %+v", live, a)
+	}
+}
+
 // Public default: nothing registered → tier 1 is skipped entirely.
 func TestNoStopFirstByDefault(t *testing.T) {
 	e := testkit.New(t)
@@ -135,7 +150,7 @@ func TestT30CheckpointRestartFirst(t *testing.T) {
 	}
 }
 
-// T11/T12: a starving queue reaps idle sessions and idle "queue" entries, never jobs;
+// T11/T12: a starving queue only stops idle "queue" entries;
 // a just-started or recently used entry is spared; nothing is stopped when it
 // would not make room.
 func TestQueueStarved(t *testing.T) {
@@ -157,6 +172,15 @@ func TestQueueStarved(t *testing.T) {
 			Created: qa, QueuedAt: qa}, Prio: 3, QueuedAt: qa})
 		return e, d
 	}
+	t.Run("slice cannot fit even after browser closes", func(t *testing.T) {
+		e, d := setup(t, 60, 60, 2000)
+		room := 1500.0
+		e.F.SliceRoom = &room
+		d.Tick()
+		if e.F.Did("stopunit agent-chrome.service") {
+			t.Fatal(e.F.Actions)
+		}
+	})
 	t.Run("idle agent chrome stopped", func(t *testing.T) {
 		e, d := setup(t, 60, 60, 2000)
 		d.Tick()
@@ -164,10 +188,11 @@ func TestQueueStarved(t *testing.T) {
 			t.Fatalf("actions %v", e.F.Actions)
 		}
 	})
-	t.Run("just started chrome spared, session reaped", func(t *testing.T) {
+	t.Run("just started chrome and idle session spared", func(t *testing.T) {
 		e, d := setup(t, 2, 60, 2000)
+		logs := testkit.CaptureLog(t)
 		d.Tick()
-		if e.F.Did("stopunit agent-chrome.service") || len(d.recent) != 1 || d.recent[0].Tier != "2-idle-session" {
+		if e.F.Did("stopunit agent-chrome.service") || len(d.recent) != 0 || len(logs("queue_starved")) != 1 || logs("queue_starved")[0]["acted"] != false {
 			t.Fatalf("recent %v actions %v", targets(d), e.F.Actions)
 		}
 	})
@@ -356,10 +381,10 @@ func TestRunawayJudge(t *testing.T) {
 	if hit, _ := r.judge("j", 240, 2000, c); hit {
 		t.Fatal("plateau is not runaway")
 	}
-	// fast but only 2 minutes → window not covered
+	// Only two minutes of samples, but the §17.4 fast rule exhausts 2000 MB in 100 s.
 	r = feed(func(s float64) float64 { return 500 + 20*s }, 120)
-	if hit, _ := r.judge("j", 120, 2000, c); hit {
-		t.Fatal("2 minutes is not enough")
+	if hit, why := r.judge("j", 120, 2000, c); !hit || !strings.Contains(why, "快規則") {
+		t.Fatal("expected fast rule:", why)
 	}
 	// steady growth but lots of free RAM → would not fill within 10 min
 	r = feed(func(s float64) float64 { return 500 + 400*s/60 }, 240)
@@ -716,5 +741,37 @@ func TestIsRamroom(t *testing.T) {
 		if got := isRamroom(plat.Proc{Name: "x", Args: c.args}); got != c.want {
 			t.Errorf("%v: got %v want %v", c.args, got, c.want)
 		}
+	}
+}
+
+func TestStrayUnitReportedAndSpared(t *testing.T) {
+	e := testkit.New(t)
+	logs := testkit.CaptureLog(t)
+	d := newD(e)
+	e.F.Slice = []plat.SliceUnit{{Unit: "ramroom-unregistered.scope", MB: 300, StartedAge: 12}}
+	d.Tick()
+	var st Status
+	if !state.ReadJSON(e.C.StatusFile(), &st) || len(st.Strays) != 1 || len(logs("stray_unit")) != 1 || st.Strays[0] != e.F.Slice[0] {
+		t.Fatal(st.Strays, logs("stray_unit"))
+	}
+	// housekeeping never stops it; in danger it is a tier-4 candidate like any unit not started through ramroom
+	if e.F.Did("stopunit ramroom-unregistered.scope") {
+		t.Fatalf("housekeeping stopped stray: %v", e.F.Actions)
+	}
+	if a := d.Step(4, false); a == nil || a.Target != "ramroom-unregistered.scope" {
+		t.Fatalf("danger step: %+v", a)
+	}
+}
+
+func TestStrayPythonScope(t *testing.T) {
+	e := testkit.New(t)
+	units := []plat.SliceUnit{{Unit: "ramd-old.scope"}, {Unit: "ramroom-new.scope"}, {Unit: "ramroom-owned.scope"}, {Unit: "user.scope"}}
+	jobs := []*state.Job{{Handle: plat.Handle{Unit: "ramroom-owned.scope"}}}
+	if got := e.S.StrayUnits(jobs, units); len(got) != 1 || got[0] != units[1] {
+		t.Fatal(got)
+	}
+	e.S.ReadDir = filepath.Join(t.TempDir(), "ramd")
+	if got := e.S.StrayUnits(jobs, units); len(got) != 2 || got[0] != units[0] || got[1] != units[1] {
+		t.Fatal(got)
 	}
 }

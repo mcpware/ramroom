@@ -13,16 +13,18 @@ var ErrUnsupported = errors.New("not supported on this platform")
 
 // MemInfo is the whole machine (spec-ramd-go §2.1).
 type MemInfo struct {
-	TotalMB    float64
-	AvailMB    float64
-	SwapFreeMB float64
+	HostAvailableMB float64 // before a local jobs slice constrains admissions
+	TotalMB         float64
+	AvailMB         float64
+	SwapFreeMB      float64
 	// Pressure: the platform's "machine is struggling" signal, 0-100, higher is worse.
 	// Linux PSI some avg10; macOS compressor occupancy %; Windows commit %.
 	Pressure     float64
 	PressureName string
-	// LimitMB: the memory limit of a cgroup ramroom runs in, when smaller than
+	// LimitMB: the workload cgroup limit, when smaller than
 	// the machine (Linux, spec-ramd-go §16.11); 0 = none. AvailMB already counts it.
-	LimitMB float64
+	LimitMB     float64
+	ClientLimit *CgroupLimit // run sends its inherited cgroup budget with the join
 }
 
 // FloorBaseMB is the "total memory" the floor ratio is taken from (spec-ramd-go
@@ -42,13 +44,14 @@ func (m MemInfo) Limited() bool {
 
 // Proc is one process as the process table shows it.
 type Proc struct {
-	PID   int
-	PPID  int
-	PGID  int
-	Start uint64 // opaque start-time token; equal (pid, Start) = same process
-	Name  string // executable basename
-	Args  []string
-	RSSMB float64
+	PID    int
+	PPID   int
+	PGID   int
+	Start  uint64 // opaque start-time token; equal (pid, Start) = same process
+	Name   string // executable basename
+	Args   []string
+	RSSMB  float64
+	Zombie bool // process has exited and only its table entry remains (Linux state Z or X)
 }
 
 // Handle identifies a running job well enough for any ramroom process (the
@@ -95,9 +98,37 @@ type Running interface {
 // Usage of one job, in MB. PeakMB is 0 when the platform keeps no peak (the
 // caller then keeps the maximum of its own samples).
 type Usage struct {
-	CurMB  float64
-	PeakMB float64
-	OK     bool
+	WorkingSet              bool
+	RawCurrentMB, RawPeakMB float64 // diagnostic cgroup counters
+	CurMB                   float64
+	PeakMB                  float64
+	OK                      bool
+}
+
+// MemoryStat holds cgroup v2 memory.stat byte counters converted to MB.
+type MemoryStat struct {
+	AnonMB, FileMB, InactiveFileMB, ShmemMB float64
+}
+
+// CgroupMemoryReader supplies optional systemd diagnostics. A nil stat means
+// memory.stat was unreadable. Slice current and stat can fail independently.
+type CgroupMemoryReader interface {
+	JobMemoryStat(unit string) (slice string, stat *MemoryStat)
+	SliceMemoryStat(slice string) (currentMB *float64, stat *MemoryStat)
+}
+
+// CgroupLimit is a process-group client's budget at join time. Room can be
+// zero, and the tightest headroom may come from a different layer than LimitMB.
+type CgroupLimit struct {
+	LimitMB float64 `json:"limit_mb"`
+	RoomMB  float64 `json:"room_mb"`
+}
+
+// WorkloadMemory selects the Linux memory source at config load and refreshes
+// a process-group client's reported headroom during admission.
+type WorkloadMemory interface {
+	SetMemoryScope(slice string, run bool)
+	ClientBudget(pid int, start uint64, totalMB float64, reported *CgroupLimit) *CgroupLimit
 }
 
 // Platform is everything ramroom needs from the OS.
@@ -109,6 +140,7 @@ type Platform interface {
 	Alive(h Handle) bool
 	// Stop: graceful asks the job to finish (SIGTERM / CTRL_BREAK); force kills it.
 	Stop(h Handle, force bool) error
+	SupportsFreeze() bool
 	Freeze(h Handle, on bool) error
 	OOMKills(h Handle) int
 	Procs() ([]Proc, error)

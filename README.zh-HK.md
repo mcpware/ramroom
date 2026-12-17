@@ -2,7 +2,7 @@
 
 # ramroom
 
-### 一部手提同時開十個 Claude Code 同 Codex，都唔會卡死。
+### 幾個 AI 共用一部機，等佢哋排隊用 RAM。
 
 大 job 等到有足夠記憶體先開。
 
@@ -70,7 +70,7 @@ build       4 GB  │
 回測        7 GB  行緊
 build       4 GB  排隊：「大約 06:31 輪到你」
 舊 browser  3 GB  唔夠位就最先熄
-→ 唔會跌穿你定嘅底線*
+→ 盡量留位畀其他工作*
 ```
 
 </td></tr>
@@ -83,10 +83,10 @@ build       4 GB  排隊：「大約 06:31 輪到你」
 <p align="center"><img src="docs/img/funnel.jpg" alt="幾隻機械人將 3、7、4、1 GB 箱掟入手提上面個玻璃漏斗。啲箱喺窄口排隊，帶位機械人扭個掣，每次放一箱落去，RAM 條一直喺虛線下面。" width="720"></p>
 
 - **大 job 排隊。**`ramroom run -- <指令>` 有位就即刻開，同直接行一模一樣；冇位就等，AI 會收到大約幾時輪到。
-- **記得真數。**每次都記低最高用到幾多，下次同一條指令就照真數預留，AI 估少咗都唔怕。
+- **按以往用量估 RAM。** Ramroom 會睇指令參數同之前幾次用過幾多 RAM，估今次要留幾多。
 - **先熄最唔緊要嘅。**真係唔夠位，就照你嘅次序：AI 唔記得熄嘅 browser、成個鐘冇人理嘅 Claude session、識得接住做嘅 job，最後先到其他。
 - **AI 會收到通知。**背景 job 完咗、排緊隊、俾人殺咗，開佢嗰個 session 都會收到通知，你唔喺度 Claude 都可以處理。
-- **捉失控嘅 job。**一個 job 每分鐘都喺度大，照咁落去十分鐘內食晒部機，就會標出嚟；你肯嘅話會暫停佢。
+- **睇隊列。** 用 `ramroom board` 睇邊個行緊、等緊同已經完咗。其他保護措施見 [0.2 設定](docs/0.2.md)。
 - **細嘢唔使等。**`ls`、`git status`、細 script 直接行，只有大 job 先排隊。
 
 有兩樣預設要你知：成個鐘冇人理嘅 Claude session，ramroom 可能會熄咗佢（對話保留，`ramroom resume <名>` 救返）；AI 開嘅 browser 都可能會熄。你自己開嘅 browser 佢唔會掂。裝嗰陣兩樣都會問你。
@@ -150,8 +150,8 @@ ramroom（當時叫 ramd）11 月 16 號開始喺我部手提行。kernel log �
 
 | | 11 月 1–15 日，未用 | 11 月 16–29 日，用緊 |
 |---|---|---|
-| 成部機冇晒 RAM，kernel 要殺程式 | 15 次，分佈喺 4 日（11 月 5 號一晚已經 9 次） | 3 次，全部喺 11 月 23 號同一晚。之後 6 日 0 次。（11 月 16 號早上仲有 1 次，嗰陣 ramroom 未開始行。） |
-| 硬重開（長撳電源，冇正常關機） | 1 次，就係殺咗 9 次嗰晚 | 0 次。部機由 11 月 8 號一直開到而家 |
+| 全機爆 RAM 被系統終止嘅程序 | 5 次事故，共 15 個程序 | 啟動後一次事故，共 3 個程序。11 月 16 日啟動前另有一個程序被終止。|
+| 要強制重開機 | 1 次 | 0 次 |
 
 有兩點要講清楚。成部機卡死唔一定有 log，因為可能 kernel 嘅 OOM killer 未出手，部機已經郁唔到，所以第一行係最少有咁多次。兩段時間我做嘅嘢亦唔一樣，所以唔係對照實驗。數字由 `/var/log/kern.log*` 同 `last -x` 嚟，用 machine-coordination repo 嘅 `analysis/前後對比.py` 計。
 
@@ -175,11 +175,11 @@ ramroom（當時叫 ramd）11 月 16 號開始喺我部手提行。kernel log �
 
 ### Codex 或者其他 agent 用唔用得？
 
-排隊同停嘢用得，任何指令都可以經 `ramroom run` 行。熄同救返 idle session、通知直接送入 session，暫時淨係 Claude Code 先有。
+任何指令都可以排隊。Linux 可選擇開啟 [Codex 閒置回收](docs/0.2.md)，只限已斷開 tmux 嘅本機終端。直接通知仍然只支援 Claude Code。
 
 ## 現況
 
-0.1.0，第一個公開版本，Linux（有冇 systemd 都測過）、Mac、Windows 都做過完整測試。一定仲有粗糙嘅地方，撞到請[開 issue](https://github.com/mcpware/ramroom/issues)。
+0.2.0 係早期版本。Linux 跑過整合測試，macOS 同 Windows 已交叉編譯，未喺實機測試今版。
 
 由 [PokeClaw](https://github.com/agents-io/PokeClaw)（1,180★）、[Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer)（395★）嘅作者做嘅。
 

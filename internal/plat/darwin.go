@@ -154,6 +154,7 @@ func (d *darwin) procs(full bool) ([]Proc, error) {
 		}
 		p := Proc{PID: pid, PPID: int(k.Eproc.Ppid), PGID: int(k.Eproc.Pgid), Start: startOf(k),
 			Name: strings.TrimRight(string(k.Proc.P_comm[:]), "\x00")}
+		p.Zombie = k.Proc.P_stat == 5 // SZOMB in Darwin sys/proc.h
 		if full {
 			p.Args = procArgs(pid)
 			if len(p.Args) > 0 {
@@ -240,6 +241,8 @@ func (d *darwin) Stop(h Handle, force bool) error {
 	}
 	return d.pg.stop(ps, h, force)
 }
+
+func (d *darwin) SupportsFreeze() bool { return true }
 
 func (d *darwin) Freeze(h Handle, on bool) error {
 	ps, err := d.procs(false)

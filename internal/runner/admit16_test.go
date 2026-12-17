@@ -388,3 +388,26 @@ func TestA16RealHistory(t *testing.T) {
 		}
 	}
 }
+
+type laptopPlatform struct{ *plat.Fake }
+
+func (laptopPlatform) Name() string { return "linux-systemd" }
+
+func TestGuardedHostAndSlice(t *testing.T) {
+	e := testkit.New(t)
+	e.C.GuardedEmergency = true
+	e.C.Slice = "agents.slice"
+	room := 500.0
+	e.F.SliceRoom = &room
+	e.F.Mem = plat.MemInfo{AvailMB: 1536, HostAvailableMB: 11500, LimitMB: 18432}
+	p := laptopPlatform{e.F}
+	m, err := Mem(e.C, p)
+	if err != nil || m.AvailMB != 11500 {
+		t.Fatal(m, err)
+	}
+	e.C.GuardedEmergency = false
+	m, err = Mem(e.C, p)
+	if err != nil || m.AvailMB != 1536 {
+		t.Fatal(m, err)
+	}
+}

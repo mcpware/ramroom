@@ -79,6 +79,36 @@ func (r *pgroupRunning) Interrupt() error {
 	return syscall.Kill(-r.h.PGID, syscall.SIGTERM)
 }
 
+func (r *pgroupRunning) StopLeftovers(p Platform, wait time.Duration) (int, error) {
+	if r.h.PGID <= 1 || errors.Is(syscall.Kill(-r.h.PGID, 0), syscall.ESRCH) {
+		return 0, nil
+	}
+	ps, err := p.Procs()
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, proc := range ps {
+		if proc.PID == r.h.PGID && proc.Start != r.h.Start {
+			return 0, nil
+		}
+		if proc.PGID == r.h.PGID && !proc.Zombie {
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, nil
+	}
+	if err := p.Stop(r.h, false); err != nil {
+		return count, err
+	}
+	deadline := time.Now().Add(wait)
+	for p.Alive(r.h) && time.Now().Before(deadline) {
+		time.Sleep(min(time.Second, time.Until(deadline)))
+	}
+	return count, p.Stop(r.h, true)
+}
+
 func exitCode(cmd *exec.Cmd, err error) int {
 	if cmd.ProcessState == nil {
 		if err != nil {

@@ -9,8 +9,8 @@ import (
 	"github.com/mcpware/ramroom/internal/msg"
 	"math"
 	"os"
-	"path/filepath"
 	"os/signal"
+	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
@@ -28,6 +28,7 @@ import (
 
 // Action is one thing the daemon did (or, in dry-run/shadow, would have done).
 type Action struct {
+	Kind        string  `json:"action,omitempty"`
 	Tier        string  `json:"tier"`
 	Target      string  `json:"target"`
 	Why         string  `json:"why"`
@@ -39,6 +40,7 @@ type Action struct {
 
 // Daemon is the long-running watcher.
 type Daemon struct {
+	strays    []plat.SliceUnit
 	C         *config.Config
 	P         plat.Platform
 	S         *state.Store
@@ -56,15 +58,19 @@ type Daemon struct {
 	procStop  map[string]plat.Proc // stop_first processes asked to stop gracefully (escalated later, QA #6)
 	raised    map[int]int          // session pid -> oom adj we set
 	recent    []Action
+	memoryLog memoryLog
 	usage     *usageTracker
 	runaway   *runawayTracker
 	loose     map[string]*looseJob // §7.1, refreshed every looseSampleS
 	lastLoose float64
 	Q         *queue.Server // spec-ramd-go §13.2; nil in a shadow daemon
 	adm       *runner.Admitter
-	manual    *manualRes  // §14.2
-	coord     *coordState // §12.2-12.3, experimental
+	manual    *manualRes         // §14.2
+	coord     *coordState        // §12.2-12.3, experimental
 	lastLive  []sessions.Session // the sessions housekeep last saw, for a status.json rewrite between housekeeps
+
+	foreignSessions []sessions.Session
+	foreignUnits    []plat.SliceUnit
 }
 
 // New builds a daemon.
@@ -153,9 +159,15 @@ func (d *Daemon) actF(tier, target, why string, extra logx.F, fn func() error) *
 		}
 	}
 	d.stopping[target] = d.Now()
+	return d.recordAction(a, extra)
+}
+
+func (d *Daemon) recordAction(a Action, extra logx.F) *Action {
+	a.Kind, _ = extra["action"].(string)
 	d.recent = append(d.recent, a)
-	if len(d.recent) > 20 {
-		d.recent = d.recent[len(d.recent)-20:]
+	// Keep the full 24-hour status window as well as the legacy recent tail.
+	for len(d.recent) > 20 && d.recent[0].At < d.nowF()-86400 {
+		d.recent = d.recent[1:]
 	}
 	f := logx.F{"tier": a.Tier, "target": a.Target, "why": a.Why, "avail_before_mb": a.AvailBefore,
 		"dry_run": a.DryRun, "shadow": d.Shadow, "error": a.Error}
@@ -179,6 +191,9 @@ func procMatches(sf config.StopFirst, p plat.Proc) bool {
 // procMatch with mainOnly=false also takes helpers of a process entry (for
 // oom_score_adj, where the renderers holding the memory matter most).
 func procMatch(sf config.StopFirst, p plat.Proc, mainOnly bool) bool {
+	if p.Zombie {
+		return false
+	}
 	if sf.Process == "" && sf.Args == "" {
 		return false
 	}
@@ -354,10 +369,11 @@ func (d *Daemon) stopJob(j *state.Job, reason string) error {
 	// stops the job the platform's way. Signalling it here as well made jobs get
 	// several SIGTERMs (QA #17). Without a supervisor there is nobody to read the
 	// request, so the daemon asks the platform directly.
+	d.Thaw(j) // a frozen job must run its graceful-stop handler
 	if err := d.S.WriteCtl(j.ID, state.Ctl{Action: "stop", Reason: reason}); err != nil {
 		return err
 	}
-	if !d.S.SupervisorAlive(j) {
+	if !d.S.SupervisorAlive(j) || strings.HasPrefix(j.Handle.Unit, "ramd-") { // legacy supervisors do not poll ctl/
 		if err := d.P.Stop(j.Handle, false); err != nil && err != plat.ErrUnsupported {
 			return err
 		}
@@ -374,35 +390,21 @@ type cand struct {
 	age  float64
 }
 
-// Step does the first thing that can be done (spec-ramd §4). maxTier 2 = the
-// starving-queue path (never stops jobs); spareStopFirst skips tier 1.
+// Step tries the danger ladder in order. Queue starvation only uses tier 1.
 func (d *Daemon) Step(maxTier int, queue bool) *Action {
 	procs, _ := d.P.Procs()
-	// 0. runaway jobs (spec-ramd-go §7, only with runaway_action = act)
-	if maxTier >= 3 && d.C.RunawayAction == "act" {
-		for _, j := range d.S.RunningJobs() {
-			if d.runaway.flagged[j.ID] && !d.done(j.ID) {
-				jj := j
-				d.Thaw(jj)
-				return d.act("0-runaway", j.ID, fmt.Sprintf(msg.T("失控（%s），owner %s", "runaway (%s), owner %s"), d.runaway.why[j.ID], j.Owner),
-					func() error {
-						return d.stopJob(jj, msg.T("RAM 唔夠，失控 job 排第一", "not enough RAM; runaway jobs go first"))
-					})
-			}
-		}
-		if a := d.looseStep(); a != nil {
-			return a
-		}
-	}
 	// 1. programs the user registered
 	if a := d.stopFirstStep(procs, queue); a != nil {
 		return a
+	}
+	if queue {
+		return nil
 	}
 	// 2. idle Claude sessions, the one nobody talked to longest first; daily-work
 	//    sessions only after every other one, and never for a queue (spec-ramd-go §4)
 	if d.C.ReapIdleClaudeSessions {
 		var cands []sessions.Session
-		for _, s := range d.T.List(procs) {
+		for _, s := range d.sessions(procs) {
 			if d.T.Reapable(s) != "" || d.done(fmt.Sprintf("session-%d", s.PID)) {
 				continue
 			}
@@ -426,6 +428,22 @@ func (d *Daemon) Step(maxTier int, queue bool) *Action {
 				func() error { return d.T.Reap(s, why, false, hard) })
 		}
 	}
+	if maxTier >= 2 && d.C.ReapIdleCodex {
+		busy := map[string]bool{}
+		for _, j := range d.S.RunningJobs() {
+			busy[j.Owner] = true
+		}
+		for _, j := range d.queued() {
+			busy[j.Owner] = true
+		}
+		for _, s := range d.T.Codex(procs) {
+			key := fmt.Sprintf("codex-%d", s.PID)
+			if busy[key] || d.done(key) {
+				continue
+			}
+			return d.act("2-idle-codex", key, s.Name, func() error { return d.T.CloseCodex(s) })
+		}
+	}
 	if maxTier < 3 {
 		return nil
 	}
@@ -444,9 +462,9 @@ func (d *Daemon) Step(maxTier int, queue bool) *Action {
 			jobsByUnit[j.Handle.Unit] = j
 		}
 	}
-	for _, u := range d.P.SliceUnits(d.C.Slice) { // Linux: units in the slice not started through ramroom
+	for _, u := range d.sliceUnits() { // Linux: units in the slice not started through ramroom
 		// a ramroom-* scope nobody has registered (its leader exited and left children
-		// behind) is stopped like any other unit, as the Python daemon does (QA #4)
+		// behind) is stopped like any other unit, as the Python daemon does (QA #4, §18.4)
 		if jobsByUnit[u.Unit] != nil || d.C.NeverStopUnits[u.Unit] || d.done(u.Unit) {
 			continue
 		}
@@ -534,6 +552,10 @@ func (d *Daemon) queueStarved(mi plat.MemInfo) *starved {
 		return nil
 	}
 	buffer := d.S.BufferMB(d.S.RunningJobs()) // the same shared buffer admission uses (spec-ramd-go §16.13)
+	// Reclaiming memory outside the jobs slice cannot raise its own limit.
+	if room, ok := d.P.SliceRoomMB(d.C.Slice, d.C.SliceBudgetMB); ok && room < buffer+head.NeedMB {
+		return nil
+	}
 	short := d.C.FloorMB + head.NeedMB - (mi.AvailMB - buffer)
 	if short <= 0 || mi.Pressure >= d.C.PressureLimit {
 		return nil
@@ -542,22 +564,21 @@ func (d *Daemon) queueStarved(mi plat.MemInfo) *starved {
 		ShortMB: math.Round(short)}
 }
 
-// queueReclaimMB: what tiers 1-2 could free for a queue (spec-ramd-go §4): if
+// queueReclaimMB: what tier 1 could free for a queue (spec-ramd-go §4): if
 // everything together would not make room, stop nothing.
 func (d *Daemon) queueReclaimMB() float64 {
 	procs, _ := d.P.Procs()
-	total := d.stopFirstReclaimMB(procs)
-	if d.C.ReapIdleClaudeSessions {
-		for _, s := range d.T.List(procs) {
-			if d.T.Reapable(s) == "" && !d.done(fmt.Sprintf("session-%d", s.PID)) && !d.T.IsDaily(s) {
-				total += s.MB
-			}
-		}
-	}
-	return total
+	return d.stopFirstReclaimMB(procs)
 }
 
 // --- runaway (spec-ramd-go §7) ------------------------------------------------------------------
+
+func (d *Daemon) jobFrozen(id string) bool {
+	if !d.acting() {
+		return d.runaway.simulatedFrozen[id]
+	}
+	return d.runaway.frozen[id]
+}
 
 // Thaw unfreezes a job if we froze it.
 func (d *Daemon) Thaw(j *state.Job) {
@@ -604,9 +625,15 @@ func (d *Daemon) thawLeftovers() {
 
 func (d *Daemon) checkRunaway(jobs []*state.Job, mi plat.MemInfo, now float64, danger bool) {
 	for _, j := range jobs {
-		cur, _ := d.S.Cur(j)
-		d.runaway.add(j.ID, now, cur)
-		hit, why := d.runaway.judge(j.ID, now, mi.AvailMB, d.C)
+		usage := d.S.MeasuredUsage(j)
+		cur := usage.CurMB
+		hit, why := false, ""
+		if usage.OK {
+			d.runaway.add(j.ID, now, cur)
+			if cur > runawayReservationFactor*d.S.ReservedMB(j) {
+				hit, why = d.runaway.judge(j.ID, now, mi.AvailMB, d.C)
+			}
+		}
 		was := d.runaway.flagged[j.ID]
 		if !hit {
 			if was {
@@ -620,10 +647,12 @@ func (d *Daemon) checkRunaway(jobs []*state.Job, mi plat.MemInfo, now float64, d
 		}
 		d.runaway.flagged[j.ID] = true
 		d.runaway.why[j.ID] = why
-		if procs, err := d.P.Procs(); err == nil { // §7.1: the kernel kills it before an idle session
-			d.raiseOOM(j.ID, d.jobProcs(j, procs))
+		if !d.C.GuardedEmergency {
+			if procs, err := d.P.Procs(); err == nil { // §7.1: the kernel kills it before an idle session
+				d.raiseOOM(j.ID, d.jobProcs(j, procs))
+			}
 		}
-		if d.C.RunawayAction != "act" {
+		if d.C.GuardedEmergency || d.C.RunawayAction != "act" {
 			logx.Event("runaway_observed", logx.F{"job": j.ID, "label": j.Label, "owner": j.Owner, "why": why,
 				"cur_mb": math.Round(cur)})
 			continue
@@ -638,15 +667,18 @@ func (d *Daemon) checkRunaway(jobs []*state.Job, mi plat.MemInfo, now float64, d
 	// spec-ramd-go §7: freeze flagged jobs once free memory is below the floor but it
 	// is not yet dangerous. Never a job we have asked to stop: it must be able to
 	// run its SIGTERM handler and save (QA 2026-11-27 #1).
-	if d.C.RunawayAction != "act" || mi.AvailMB > d.C.FloorMB || danger {
+	if d.C.GuardedEmergency || d.C.RunawayAction != "act" || mi.AvailMB > d.C.FloorMB || danger {
 		return
 	}
 	for _, j := range jobs {
-		if !d.runaway.flagged[j.ID] || d.runaway.frozen[j.ID] || d.done(j.ID) {
+		if !d.runaway.flagged[j.ID] || d.jobFrozen(j.ID) || d.done(j.ID) {
 			continue
 		}
 		if !d.acting() {
-			logx.Event("freeze", logx.F{"job": j.ID, "dry_run": true})
+			if d.P.SupportsFreeze() {
+				d.runaway.simulatedFrozen[j.ID] = true
+				logx.Event("freeze", logx.F{"job": j.ID, "dry_run": true})
+			}
 			continue
 		}
 		err := d.P.Freeze(j.Handle, true)
@@ -683,7 +715,7 @@ func (d *Daemon) reapOrphans(jobs []*state.Job) {
 			continue
 		}
 		logx.Event("orphan_job", logx.F{"job": j.ID, "label": j.Label, "handle": j.Handle, "shadow": d.Shadow})
-		if d.acting() {
+		if d.acting() && !d.C.GuardedEmergency {
 			d.P.Stop(j.Handle, true)
 		}
 		d.stopping[key] = d.Now()
@@ -732,6 +764,9 @@ func (d *Daemon) escalate(jobs []*state.Job) {
 
 // Tick is one second of the daemon.
 func (d *Daemon) Tick() *Action {
+	if d.S.ReadDir != "" {
+		d.readShadowStatus()
+	}
 	mi, err := d.mem()
 	if err != nil {
 		logx.Event("error", logx.F{"where": "memory", "error": err.Error()})
@@ -750,14 +785,22 @@ func (d *Daemon) Tick() *Action {
 	}
 	jobs := d.S.RunningJobs()
 	now := d.nowF()
-	d.usage.sample(d, jobs, now)
+	observed := d.usage.sample(d, jobs, now)
+	if observed != nil {
+		d.memoryLog.sample(d, jobs, observed, mi.AvailMB)
+	}
 	live := map[string]bool{}
 	for _, j := range jobs {
 		live[j.ID] = true
 	}
+	for id := range d.runaway.simulatedFrozen {
+		if !live[id] {
+			delete(d.runaway.simulatedFrozen, id)
+		}
+	}
 	d.manual.prune(live)
 	d.checkRunaway(jobs, mi, now, danger)
-	d.checkLoose(mi, now)
+	d.checkLoose(jobs, mi, now)
 	d.reapOrphans(jobs)
 	d.escalate(jobs)
 
@@ -770,7 +813,10 @@ func (d *Daemon) Tick() *Action {
 		}
 		logx.Event("danger", logx.F{"available_mb": math.Round(mi.AvailMB), "pressure": mi.Pressure, "streak": d.streak,
 			"rule": rule, "shadow": d.Shadow})
-		action = d.Step(4, false)
+		action = d.culpritStep(jobs, now, mi.AvailMB)
+		if action == nil {
+			action = d.Step(4, false)
+		}
 		if action != nil {
 			d.nextAt = d.Now().Add(d.C.Settle)
 		} else if d.Now().Sub(d.idleLog) > time.Minute {
@@ -782,7 +828,7 @@ func (d *Daemon) Tick() *Action {
 			reclaim := d.queueReclaimMB()
 			enough := reclaim >= st.ShortMB
 			if enough {
-				action = d.Step(2, true)
+				action = d.Step(1, true)
 			}
 			f := logx.F{"job": st.Job, "label": st.Label, "owner": st.Owner, "waited_min": st.WaitedMin,
 				"short_mb": st.ShortMB, "reclaim_mb": math.Round(reclaim), "enough": enough, "shadow": d.Shadow}
@@ -793,9 +839,9 @@ func (d *Daemon) Tick() *Action {
 			} else if d.Now().Sub(d.idleLog) > time.Minute {
 				f["acted"] = false
 				if !enough {
-					f["note"] = msg.T("收晒登記咗嘅程式＋idle session 都唔夠位，唔停任何嘢", "registered programs and idle sessions together would not make room; stopping nothing")
+					f["note"] = msg.T("收晒登記咗嘅程式都唔夠位，唔停任何嘢", "registered programs would not make room; stopping nothing")
 				} else {
-					f["note"] = msg.T("冇登記咗嘅程式／idle session 可以收", "no registered program or idle session to free")
+					f["note"] = msg.T("冇登記咗嘅程式可以收", "no registered program to free")
 				}
 				logx.Event("queue_starved", f)
 				d.idleLog = d.Now()
@@ -819,6 +865,10 @@ func (d *Daemon) Tick() *Action {
 }
 
 func (d *Daemon) housekeep(mi plat.MemInfo, jobs []*state.Job) {
+	d.strays = d.S.StrayUnits(jobs, d.sliceUnits())
+	for _, u := range d.strays {
+		logx.Event("stray_unit", logx.F{"unit": u.Unit, "mb": u.MB, "age_s": u.StartedAge, "reserved_mb": 0, "shadow": d.Shadow})
+	}
 	procs, _ := d.P.Procs()
 	if d.acting() {
 		changed := 0
@@ -838,7 +888,7 @@ func (d *Daemon) housekeep(mi plat.MemInfo, jobs []*state.Job) {
 			logx.Event("oom_adj_stop_first", logx.F{"processes": changed, "value": d.C.OOMAdjStopFirst})
 		}
 	}
-	live := d.T.List(procs)
+	live := d.sessions(procs)
 	d.lastLive = live
 	if d.C.Coord && !d.Shadow { // §12: notes of conversations that are gone, expired messages
 		ls, owners := map[string]bool{}, map[string]bool{}
@@ -889,6 +939,7 @@ func (d *Daemon) housekeep(mi plat.MemInfo, jobs []*state.Job) {
 
 // Status is status.json (read by `ramroom status`).
 type Status struct {
+	Strays     []plat.SliceUnit  `json:"stray_units,omitempty"`
 	T          float64           `json:"t"`
 	Platform   string            `json:"platform"`
 	AvailMB    float64           `json:"available_mb"`
@@ -906,7 +957,7 @@ type Status struct {
 }
 
 func (d *Daemon) writeStatus(mi plat.MemInfo, jobs []*state.Job, live []sessions.Session) {
-	st := Status{T: d.nowF(), Platform: d.P.Name(), AvailMB: math.Round(mi.AvailMB), TotalMB: math.Round(mi.TotalMB),
+	st := Status{Strays: d.strays, T: d.nowF(), Platform: d.P.Name(), AvailMB: math.Round(mi.AvailMB), TotalMB: math.Round(mi.TotalMB),
 		LimitMB: math.Round(mi.LimitMB), SwapFreeMB: math.Round(mi.SwapFreeMB), Pressure: mi.Pressure, PressName: mi.PressureName,
 		SliceUnits: d.P.SliceUnits(d.C.Slice), Recent: d.recent, Runaway: map[string]string{}}
 	for _, j := range jobs {
@@ -931,6 +982,9 @@ func (d *Daemon) writeStatus(mi plat.MemInfo, jobs []*state.Job, live []sessions
 			st.Runaway[id] = why
 		}
 	}
+	if err := state.WriteFileAtomic(filepath.Join(d.C.StateDir, "BOARD.md"), []byte(Board(st, d.S.RecentExits()))); err != nil {
+		logx.Event("error", logx.F{"where": "write_board", "error": err.Error()})
+	}
 	if err := state.WriteJSON(d.C.StatusFile(), st); err != nil {
 		logx.Event("error", logx.F{"where": "write_status", "error": err.Error()})
 	}
@@ -939,6 +993,14 @@ func (d *Daemon) writeStatus(mi plat.MemInfo, jobs []*state.Job, live []sessions
 // Run loops until SIGTERM/SIGINT. Only one daemon runs: it holds daemon.lock
 // (a shadow daemon does not take it).
 func (d *Daemon) Run() error {
+	if d.S.ReadDir != "" {
+		if !d.Shadow {
+			return fmt.Errorf("--read-state requires --shadow")
+		}
+		if err := checkShadowDirs(d.C.StateDir, d.S.ReadDir); err != nil {
+			return err
+		}
+	}
 	if err := d.C.EnsureDirs(); err != nil {
 		return err
 	}
@@ -954,6 +1016,12 @@ func (d *Daemon) Run() error {
 		d.thawLeftovers()
 	}
 	if !d.Shadow {
+		var prev struct {
+			Recent []Action `json:"recent_kills"`
+		}
+		if state.ReadJSON(d.C.StatusFile(), &prev) {
+			d.recent = prev.Recent
+		}
 		d.UseMemoryUsage()
 	}
 	if !d.Shadow && !d.Once { // spec-ramd-go §13.2: the queue lives here
@@ -979,7 +1047,7 @@ func (d *Daemon) Run() error {
 	}
 	logx.Event("daemon_start", logx.F{"dry_run": d.DryRun, "shadow": d.Shadow, "floor_mb": d.C.FloorMB,
 		"hard_mb": d.C.HardMB, "unknown_need_mb": d.C.UnknownNeedMB, "total_mb": d.C.TotalMB, "pressure_limit": d.C.PressureLimit, "platform": d.P.Name(),
-		"reap_idle_sessions": d.C.ReapIdleClaudeSessions, "stop_first": len(d.C.StopFirst), "runaway": d.C.RunawayAction, "socket": d.C.SocketFile()})
+		"reap_idle_sessions": d.C.ReapIdleClaudeSessions, "stop_first": len(d.C.StopFirst), "runaway": d.C.RunawayAction, "guarded_emergency": d.C.GuardedEmergency, "socket": d.C.SocketFile()})
 	stop := make(chan os.Signal, 2)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	for {

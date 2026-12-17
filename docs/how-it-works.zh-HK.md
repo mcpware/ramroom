@@ -1,6 +1,8 @@
 # ramroom 點樣運作
 
 [← README](../README.zh-HK.md) · [English](how-it-works.md)
+最新預設同限制見 [0.2 設定](0.2.md)。
+
 
 ## 所以我整咗 ramroom
 

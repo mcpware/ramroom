@@ -74,6 +74,8 @@ type File struct {
 	StopFirst              []StopFirst `toml:"stop_first"`
 	ReapIdleClaudeSessions *bool       `toml:"reap_idle_claude_sessions"`
 	Resume                 *bool       `toml:"resume"`
+	ReapIdleCodex          bool        `toml:"reap_idle_codex"`
+	GuardedEmergency       *bool       `toml:"guarded_emergency"`
 	RunawayAction          string      `toml:"runaway_action"` // "observe" or "act"
 	Language               string      `toml:"language"`       // "en" or "yue"
 	Service                *bool       `toml:"service"`
@@ -98,6 +100,8 @@ type File struct {
 
 // Config is the resolved configuration every package reads.
 type Config struct {
+	floorExplicit, hardExplicit bool
+
 	// spec-ramd §2 logic parameters (same on every platform)
 	FloorMB, HardMB        float64
 	PressureLimit          float64 // spec-ramd-go §2.1: PSI 10 / macOS compressor 60 / Windows commit 90
@@ -157,6 +161,8 @@ type Config struct {
 	StopFirst              []StopFirst
 	ReapIdleClaudeSessions bool
 	Resume                 bool
+	GuardedEmergency       bool
+	ReapIdleCodex          bool
 	RunawayAction          string
 	Language               string
 	Service                bool
@@ -243,6 +249,7 @@ func (c *Config) EnsureSocketDir() error {
 	}
 	return nil
 }
+
 // RemoveSocketDir removes the socket's short folder when it is not the
 // state dir and is empty (front-end QA N2: a stopped daemon removed its
 // socket but left the folder). Another daemon's socket keeps it. Returns
@@ -332,6 +339,8 @@ func ExpandHome(p string) string {
 	return p
 }
 
+const defaultSlice = "ramroom.slice"
+
 // defaults returns the built-in configuration for a machine with totalMB of RAM.
 func defaults(totalMB float64) *Config {
 	c := &Config{
@@ -381,7 +390,7 @@ func defaults(totalMB float64) *Config {
 		LearnedMaxVariants:     50,  // spec-ramd-go §16.12, judgment
 		UnknownSiblingWaitS:    120, // spec-ramd-go §16.2, judgment
 		HeadMaxWaitMin:         20,  // spec-ramd-go §16.3, clearway head_max_wait
-		Slice:                  "ramroom.slice",
+		Slice:                  defaultSlice,
 		ReapIdleClaudeSessions: runtime.GOOS != "windows", // spec-ramd-go §4: Windows waits for E12
 		Resume:                 true,
 		RunawayAction:          "observe",
@@ -429,32 +438,56 @@ func Load(totalMB float64) (*Config, error) { return LoadLimited(totalMB, false)
 // is guessed at min(1024, limit ÷ 4), so a 2 GB container can still start a
 // 1 GB job (spec-ramd-go §16.11, follow-up of 11-28).
 func LoadLimited(totalMB float64, limited bool) (*Config, error) {
+	return LoadForSlice(func(string) (float64, bool) { return totalMB, limited })
+}
+
+// LoadForSlice resolves the configured job slice before computing memory-based defaults.
+func LoadForSlice(memory func(slice string) (totalMB float64, limited bool)) (*Config, error) {
+	file := DefaultConfigFile()
+	var f File
+	_, err := toml.DecodeFile(file, &f)
+	configured := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("config file %s is broken: %w (fix it or run `ramroom setup` again)", file, err)
+	}
+	slice := f.Slice
+	if slice == "" {
+		slice = defaultSlice
+	}
+	totalMB, limited := memory(slice)
 	c := defaults(totalMB)
 	if limited && totalMB > 0 {
-		c.FloorMB = scaled(totalMB, 4096, 256)
-		c.HardMB = scaled(totalMB, 2048, 128)
+		c.FloorMB, c.HardMB = c.Thresholds(totalMB)
 		c.UnknownNeedMB = math.Min(1024, math.Round(totalMB/4))
 	}
-	c.ConfigFile = DefaultConfigFile()
+	c.ConfigFile, c.Configured = file, configured
 	c.StateDir = DefaultStateDir()
 	c.ClaudeSessionsDir = envOr("RAMROOM_CLAUDE_SESSIONS_DIR", filepath.Join(home(), ".claude", "sessions"))
 	c.ClaudeProjectsDir = envOr("RAMROOM_CLAUDE_PROJECTS_DIR", filepath.Join(home(), ".claude", "projects"))
 	c.CodexSessionsDir = envOr("RAMROOM_CODEX_SESSIONS_DIR", filepath.Join(home(), ".codex", "sessions"))
 
-	var f File
-	_, err := toml.DecodeFile(c.ConfigFile, &f)
-	switch {
-	case err == nil:
-		c.Configured = true
+	if configured {
 		if err := c.apply(&f); err != nil {
 			return nil, err
 		}
-	case errors.Is(err, os.ErrNotExist):
-	default:
-		return nil, fmt.Errorf("config file %s is broken: %w (fix it or run `ramroom setup` again)", c.ConfigFile, err)
 	}
 	c.applyTestEnv()
 	return c, nil
+}
+
+// Thresholds keeps explicit settings when a process-group client has its own
+// memory limit. A zero limit uses the daemon's normal thresholds.
+func (c *Config) Thresholds(limitMB float64) (floor, hard float64) {
+	floor, hard = c.FloorMB, c.HardMB
+	if limitMB > 0 {
+		if !c.floorExplicit {
+			floor = scaled(limitMB, 4096, 256)
+		}
+		if !c.hardExplicit {
+			hard = scaled(limitMB, 2048, 128)
+		}
+	}
+	return
 }
 
 func (c *Config) apply(f *File) error {
@@ -462,9 +495,11 @@ func (c *Config) apply(f *File) error {
 		return err
 	}
 	if f.FloorMB != nil {
+		c.floorExplicit = true
 		c.FloorMB = *f.FloorMB
 	}
 	if f.HardMB != nil {
+		c.hardExplicit = true
 		c.HardMB = *f.HardMB
 	}
 	if c.HardMB > c.FloorMB {
@@ -497,6 +532,8 @@ func (c *Config) apply(f *File) error {
 	if f.Resume != nil {
 		c.Resume = *f.Resume
 	}
+	c.GuardedEmergency = f.GuardedEmergency == nil || *f.GuardedEmergency
+	c.ReapIdleCodex = f.ReapIdleCodex
 	switch f.RunawayAction {
 	case "":
 	case "observe", "act":
@@ -584,9 +621,11 @@ func (c *Config) applyTestEnv() {
 		c.RunawayWindow = secs(v, c.RunawayWindow)
 	}
 	if v := os.Getenv("RAMROOM_TEST_FLOOR_MB"); v != "" {
+		c.floorExplicit = true
 		c.FloorMB = num(v, c.FloorMB)
 	}
 	if v := os.Getenv("RAMROOM_TEST_HARD_MB"); v != "" {
+		c.hardExplicit = true
 		c.HardMB = num(v, c.HardMB)
 	}
 	if v := os.Getenv("RAMROOM_TEST_RUNAWAY_MIN_GROWTH_MB"); v != "" {

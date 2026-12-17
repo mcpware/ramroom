@@ -42,6 +42,7 @@ type File struct {
 
 // Session is a live Claude session with the facts the ladder needs.
 type Session struct {
+	WhyNot        string   `json:"why_not,omitempty"` // recorded by the observed daemon
 	PID           int      `json:"pid"`
 	Start         uint64   `json:"start"`
 	Name          string   `json:"name"`
@@ -539,6 +540,9 @@ func resolve(p string) string {
 
 // Reapable returns "" if the session may be killed now, else why not (spec-ramd §4 step 2).
 func (t *Tracker) Reapable(s Session) string {
+	if s.WhyNot != "" {
+		return s.WhyNot
+	}
 	if s.Status != "idle" {
 		return "status=" + s.Status
 	}
@@ -569,6 +573,7 @@ func (t *Tracker) Reapable(s Session) string {
 
 // Killed is one line of killed_sessions.jsonl.
 type Killed struct {
+	Agent         string  `json:"agent,omitempty"`
 	T             float64 `json:"t"`
 	SessionID     string  `json:"sessionId"`
 	Name          string  `json:"name"`
@@ -671,8 +676,21 @@ func (t *Tracker) KilledSessions(includeResumed bool) []Killed {
 	return out
 }
 
+// TranscriptUpdated reports activity since the session was closed, including a manual resume.
+func (t *Tracker) TranscriptUpdated(k Killed) bool {
+	path := t.transcript(k.SessionID)
+	if path == "" {
+		return false
+	}
+	fi, err := os.Stat(path)
+	return err == nil && float64(fi.ModTime().UnixNano())/1e9 > k.T
+}
+
 // ResumeArgv is the command that reopens a reaped session (spec-ramd §6).
 func ResumeArgv(k Killed) []string {
+	if k.Agent == "codex" {
+		return []string{"codex", "resume", k.SessionID}
+	}
 	argv := []string{"claude", "--resume", k.SessionID}
 	rc := k.RemoteControl == nil || *k.RemoteControl // records from before the field existed: assume remote control
 	if rc {

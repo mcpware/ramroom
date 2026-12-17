@@ -1,6 +1,8 @@
 # How ramroom works
 
 [← README](../README.md) · [廣東話](how-it-works.zh-HK.md)
+See [0.2 settings](0.2.md) for current defaults and limits.
+
 
 ## Turned on by default, and you are asked first
 
@@ -31,7 +33,7 @@ The first time ramroom runs, it refuses to start jobs until it has been set up, 
   Within 3, 4 and 5, pooled jobs (above) go first, newest first.
 - Restarts jobs the kernel killed, if you asked it to. With `--restart` a job that got OOM-killed goes back to the front of the queue with a bigger reservation (up to 3 times).
 - Wakes the session that owns a job when something happens to it. With the Claude Code plugin, every change to a background job (`--detach`) goes straight into the Claude session that started it: queued, started, finished (exit code, time, peak RAM, log path), stopped by ramroom (and whether it queued itself again), killed by the system for lack of memory (with the `--mem` to use next time), runaway, paused. Claude wakes up on the notice and deals with it, so a job that fails while you are away is not left sitting there.
-- Watches for jobs that go haywire. Every second it checks each job's memory. A job counts as runaway when all three hold: it grew every minute for 3 minutes without levelling off, by at least 1 GB in total, and at its current rate it would fill the machine's free memory within 10 minutes. Speed alone is not enough: in 26,640 normal jobs from my laptop (counted 27 November 2026), jobs that used over 1 GB grew at a median 1.1 GB a minute (peak divided by run time; the log has no per-second data). The 3 minutes, 1 GB and 10 minutes are judgment calls informed by how other tools do it, not yet tested on a real runaway case. By default ramroom only logs these, so you can see what it would catch. Switch it to act and it tells the owning session (how big, how fast, how long until memory runs out), pauses the job once memory gets short (nothing is lost; `ramroom thaw` continues it, `ramroom stop` ends it), and stops it first if the machine is in danger. If the system has killed programs for lack of memory before, setup suggests act.
+- [Guarded recovery](0.2.md) distinguishes unexpected growth in an AI child process from a managed job exceeding its estimate.
 - Fits itself to how you work. At setup, `ramroom survey` reads your recent Claude Code and Codex sessions (how many you run at once, how long you leave one before coming back, which commands ran long or got killed) and the system's out-of-memory log, so the suggested settings come from your own history, not one default for everyone.
 - Keeps the AI aware of the machine. The plugin's hook is silent while memory is fine; when it is tight it adds one line before each shell command ("memory is tight: 2.9 GB free, 2 jobs waiting; run heavy commands with `ramroom run`, open fewer workers and browsers"), and when the machine is about to run out it refuses new subagents until a job finishes. Optional, off by default: `auto_queue` puts a command into the queue by itself if that kind of command used 1 GB or more before, for when the AI forgets `ramroom run`. Everyday commands are never touched.
 - Predicts before you commit. `ramroom estimate --sizes 1,3,10 --full 100 -- python3 job.py --limit {n}` runs the job on small inputs and extrapolates the RAM for the full one, and says so when growth is not linear.

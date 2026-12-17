@@ -2,6 +2,18 @@
 
 [← README](../README.zh-HK.md) · [English](similar-tools.md)
 
+## 2026-12-17
+
+以下係功能比較，未做同機速度測試。之前表格保留 11 月版本嘅資料。
+
+- [Robosled](https://github.com/robosled/robosled) （前稱 coreslot）支援 Linux、WSL2 同 macOS，會停低可重跑嘅工作。
+- [Hostslot](https://github.com/ryusenkei-inc/hostslot) 兼顧 CPU 同每個 worktree 嘅連接埠。
+- [agent-queue](https://github.com/creatorofuniverses/agent-queue) 喺 Linux 分配 CPU 同記憶體額度。
+- [agentop](https://github.com/thesatellite-ai/agentop) 方便手動檢查同關閉閒置對話。
+- [oomph](https://github.com/AVGVSTVS96/oomph) 可以暫停迅速消耗記憶體嘅 Linux 程序。
+
+## 2026-11-28
+
 
 2026 年尾好多人同時撞到呢個問題，各自整咗工具。下面每個我都喺 2026 年 11 月 28 號讀過 README 同原始碼，Linux 用得嗰啲仲喺隔離環境入面行過。
 

@@ -212,14 +212,19 @@ func (r *winRunning) Wait() (int, error) {
 	windows.WaitForSingleObject(r.proc, windows.INFINITE)
 	var code uint32
 	windows.GetExitCodeProcess(r.proc, &code)
+	return int(code), nil
+}
+
+func (r *winRunning) StopLeftovers(_ Platform, _ time.Duration) (int, error) {
 	// The leader exited; children it left behind are stopped with the job
 	// (hostslot: kill-on-close after the root exits).
-	windows.TerminateJobObject(r.job, 1)
+	count, _ := activeProcesses(r.job)
+	err := windows.TerminateJobObject(r.job, 1)
 	r.once.Do(func() {
 		windows.CloseHandle(r.proc)
 		windows.CloseHandle(r.job)
 	})
-	return int(code), nil
+	return int(count), err
 }
 
 // Interrupt: CTRL_BREAK to the job's process group, which only processes
@@ -429,6 +434,8 @@ func (w *win) Stop(h Handle, force bool) error {
 	}
 	return firstErr
 }
+
+func (w *win) SupportsFreeze() bool { return false }
 
 func (w *win) Freeze(Handle, bool) error { return ErrUnsupported }
 func (w *win) OOMKills(Handle) int       { return 0 }

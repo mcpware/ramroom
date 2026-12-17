@@ -109,6 +109,8 @@ func (f *Fake) Stop(h Handle, force bool) error {
 	f.act("stop %s force=%v", Key(h), force)
 	return nil
 }
+func (f *Fake) SupportsFreeze() bool { return !f.NoFreeze }
+
 func (f *Fake) Freeze(h Handle, on bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

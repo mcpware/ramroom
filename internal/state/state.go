@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mcpware/ramroom/internal/config"
+	"github.com/mcpware/ramroom/internal/logx"
 	"github.com/mcpware/ramroom/internal/plat"
 )
 
@@ -55,10 +56,17 @@ type Job struct {
 	Handle   plat.Handle `json:"handle"`
 	Detached bool        `json:"detached,omitempty"`
 	LogPath  string      `json:"log_path,omitempty"`
+
+	ClientLimit *plat.CgroupLimit `json:"client_cgroup,omitempty"`
 }
 
 // Store reads and writes the state directory.
 type Store struct {
+	// ReadDir supplies the foreign registry, tickets and usage in a split shadow.
+	// All mutating methods still use C.StateDir.
+	ReadDir    string
+	ReportedMB map[string]float64 // current usage from the foreign status snapshot
+
 	C   *config.Config
 	P   plat.Platform
 	Now func() time.Time
@@ -186,15 +194,35 @@ func (s *Store) AddTicket(j *Job, prio int) (string, error) {
 	return p, WriteJSON(p, j)
 }
 
+func (s *Store) inputDir(ownDir string) string {
+	if s.ReadDir != "" {
+		return filepath.Join(s.ReadDir, filepath.Base(ownDir))
+	}
+	return ownDir
+}
+
+// inputFiles lists registry rows in filename order (also the ticket priority order).
+func (s *Store) inputFiles(ownDir string) []string {
+	dir := s.inputDir(ownDir)
+	entries, _ := os.ReadDir(dir)
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && filepath.Ext(e.Name()) == ".json" {
+			names = append(names, filepath.Join(dir, e.Name()))
+		}
+	}
+	return names
+}
+
 // Tickets lists live tickets in admission order; tickets of dead clients are removed.
 func (s *Store) Tickets() []string {
-	m, _ := filepath.Glob(filepath.Join(s.C.QueueDir(), "*.json"))
-	sort.Strings(m)
 	var out []string
-	for _, p := range m {
+	for _, p := range s.inputFiles(s.C.QueueDir()) {
 		var t Job
 		if !ReadJSON(p, &t) || !s.clientAlive(t.ClientPID, t.ClientStart) {
-			os.Remove(p)
+			if s.ReadDir == "" {
+				os.Remove(p)
+			}
 			continue
 		}
 		out = append(out, p)
@@ -227,13 +255,46 @@ func (s *Store) RegisterRunning(j *Job) error { return WriteJSON(s.runPath(j.ID)
 // UnregisterRunning removes it.
 func (s *Store) UnregisterRunning(id string) { os.Remove(s.runPath(id)) }
 
+// JobUnitPrefix recognizes Go job units and, when reading ramd state, Python units.
+func (s *Store) JobUnitPrefix(unit string) bool {
+	dir := s.ReadDir
+	if dir == "" {
+		dir = s.C.StateDir
+	}
+	if strings.HasPrefix(unit, "ramroom-") {
+		return true
+	}
+	if !strings.HasPrefix(unit, "ramd-") {
+		return false
+	}
+	if filepath.Base(filepath.Clean(dir)) == "ramd" {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(dir, "ramd.log"))
+	return err == nil
+}
+
+func (s *Store) StrayUnits(jobs []*Job, units []plat.SliceUnit) []plat.SliceUnit {
+	registered := map[string]bool{}
+	for _, j := range jobs {
+		registered[j.Unit] = true
+		registered[j.Handle.Unit] = true
+	}
+	var strays []plat.SliceUnit
+	for _, u := range units {
+		if s.JobUnitPrefix(u.Unit) && !registered[u.Unit] {
+			strays = append(strays, u)
+		}
+	}
+	return strays
+}
+
 // RunningJobs lists admitted jobs whose supervisor is alive. A dead
 // supervisor's entry is kept when its job is still alive (the daemon
 // force-stops such orphans, spec-ramd-go §2.3) and dropped otherwise.
 func (s *Store) RunningJobs() []*Job {
-	m, _ := filepath.Glob(filepath.Join(s.C.RunningDir(), "*.json"))
 	var out []*Job
-	for _, p := range m {
+	for _, p := range s.inputFiles(s.C.RunningDir()) {
 		var j Job
 		if !ReadJSON(p, &j) {
 			continue
@@ -244,7 +305,9 @@ func (s *Store) RunningJobs() []*Job {
 			j.Handle = plat.Handle{Mode: "systemd", Unit: j.Unit}
 		}
 		if !s.clientAlive(j.ClientPID, j.ClientStart) && (j.Handle.Mode == "" || !s.P.Alive(j.Handle)) {
-			os.Remove(p)
+			if s.ReadDir == "" {
+				os.Remove(p)
+			}
 			continue
 		}
 		out = append(out, &j)
@@ -276,7 +339,7 @@ func (s *Store) usageRecord(id string) (*UsageRecord, bool) {
 		return s.Usage(id)
 	}
 	var rec UsageRecord
-	if !ReadJSON(s.usagePath(id), &rec) {
+	if !ReadJSON(filepath.Join(s.inputDir(s.C.UsageDir()), id+".json"), &rec) {
 		return nil, false
 	}
 	return &rec, true
@@ -292,13 +355,31 @@ func (s *Store) UsageIDs() []string {
 	return out
 }
 
+// MeasuredUsage reads the scope on the live daemon. A split shadow gets
+// current MB from status.json and observed peaks from the usage buckets.
+func (s *Store) MeasuredUsage(j *Job) plat.Usage {
+	if s.ReadDir == "" {
+		return s.P.Usage(j.Handle)
+	}
+	cur, ok := s.ReportedMB[j.ID]
+	u := plat.Usage{CurMB: cur, PeakMB: cur, OK: ok}
+	if rec, found := s.usageRecord(j.ID); found {
+		u.PeakMB = math.Max(u.PeakMB, rec.Lifetime)
+		for _, sample := range rec.Samples {
+			u.PeakMB = math.Max(u.PeakMB, sample[1])
+		}
+	}
+	return u
+}
+
 // Cur returns a job's current usage and its lifetime peak as best known.
 func (s *Store) Cur(j *Job) (cur, lifetime float64) {
-	u := s.P.Usage(j.Handle)
-	cur = u.CurMB
-	lifetime = math.Max(u.PeakMB, cur)
-	if rec, ok := s.usageRecord(j.ID); ok {
-		lifetime = math.Max(lifetime, rec.Lifetime)
+	u := s.MeasuredUsage(j)
+	cur, lifetime = u.CurMB, math.Max(u.PeakMB, u.CurMB)
+	if s.ReadDir == "" {
+		if rec, ok := s.usageRecord(j.ID); ok {
+			lifetime = math.Max(lifetime, rec.Lifetime)
+		}
 	}
 	return cur, lifetime
 }
@@ -496,11 +577,13 @@ func (s *Store) PopCtl(id string) (*Ctl, bool) {
 
 // Result is what `ramroom _exec` (inside a systemd scope) leaves for its supervisor.
 type Result struct {
-	RC       int      `json:"rc"`
-	PeakMB   *float64 `json:"peak_mb"`
-	OOMKills int      `json:"oom_kills"`
-	Secs     float64  `json:"secs"`
-	Error    string   `json:"error,omitempty"`
+	Invocation string   `json:"invocation,omitempty"`
+	Pending    bool     `json:"pending,omitempty"`
+	RC         int      `json:"rc"`
+	PeakMB     *float64 `json:"peak_mb"`
+	OOMKills   int      `json:"oom_kills"`
+	Secs       float64  `json:"secs"`
+	Error      string   `json:"error,omitempty"`
 }
 
 func (s *Store) WriteResult(id string, r Result) error {
@@ -523,6 +606,7 @@ func (s *Store) PopResult(id string) (*Result, bool) {
 
 // HistoryRec is one finished run (same keys as the Python ramd's history.jsonl).
 type HistoryRec struct {
+	PeakMeasured   bool    `json:"-"` // distinguishes a measured zero from a missing legacy peak
 	T              float64 `json:"t"`
 	Label          string  `json:"label"`
 	Owner          string  `json:"owner"`
@@ -578,7 +662,7 @@ func (l Learned) add(r HistoryRec, n, maxLabels, maxVariants int) {
 		st = &LabelStat{}
 		l[r.Label] = st
 	}
-	if r.PeakMB > 0 {
+	if r.PeakMB > 0 || r.PeakMeasured {
 		st.Peaks = lastN(append(st.Peaks, r.PeakMB), n)
 	}
 	st.Secs = lastN(append(st.Secs, r.Secs), n)
@@ -606,7 +690,7 @@ func (st *LabelStat) addVariant(r HistoryRec, n, maxVariants int) {
 		v = &VariantStat{}
 		st.Variants[r.Variant] = v
 	}
-	if r.PeakMB > 0 {
+	if r.PeakMB > 0 || r.PeakMeasured {
 		v.Peaks = lastN(append(v.Peaks, r.PeakMB), n)
 	}
 	v.Secs = lastN(append(v.Secs, r.Secs), n)
@@ -652,6 +736,11 @@ func (s *Store) RecordRun(r HistoryRec) error {
 	defer rel()
 	l := s.loadLearned()
 	l.add(r, s.C.HistoryN, s.C.LearnedMaxLabels, s.C.LearnedMaxVariants)
+	r.Variant = ""
+	rows := append([]HistoryRec{r}, s.RecentExits()...)
+	if err := WriteJSON(filepath.Join(s.C.StateDir, "recent-exits.json"), rows[:min(20, len(rows))]); err != nil {
+		logx.Event("error", logx.F{"where": "recent_exits", "error": err.Error()})
+	}
 	return WriteJSON(s.C.LearnedFile(), l)
 }
 
@@ -777,14 +866,22 @@ func (s *Store) LearnedNeedMB(label string) (float64, bool) {
 // VariantNeedMB is p90 of this whole command's recent peaks (spec-ramd-go
 // §16.12 step 1); ok=false if this command never ran with a peak.
 func (s *Store) VariantNeedMB(label, variant string) (float64, bool) {
-	if variant == "" {
+	peaks := s.VariantPeaks(label, variant)
+	if len(peaks) == 0 {
 		return 0, false
+	}
+	return Percentile(peaks, s.C.PeakPctl), true
+}
+
+func (s *Store) VariantPeaks(label, variant string) []float64 {
+	if variant == "" {
+		return nil
 	}
 	st := s.LabelStat(label)
-	if st == nil || st.Variants[variant] == nil || len(st.Variants[variant].Peaks) == 0 {
-		return 0, false
+	if st == nil || st.Variants[variant] == nil {
+		return nil
 	}
-	return Percentile(st.Variants[variant].Peaks, s.C.PeakPctl), true
+	return st.Variants[variant].Peaks
 }
 
 // LabelMaxMB is the highest peak among every record the label keeps, its own
@@ -899,3 +996,10 @@ func (s *Store) Cleanup() {
 
 // ErrNotConfigured: spec-ramd-go §6.1.
 var ErrNotConfigured = errors.New("ramroom is not set up yet")
+
+// RecentExits is a bounded, command-free board history, newest first.
+func (s *Store) RecentExits() []HistoryRec {
+	var rows []HistoryRec
+	ReadJSON(filepath.Join(s.C.StateDir, "recent-exits.json"), &rows)
+	return rows[:min(20, len(rows))]
+}

@@ -381,3 +381,62 @@ func TestLabelLongestSecs(t *testing.T) {
 		t.Fatalf("longest = %v, want %v", got, want)
 	}
 }
+
+type pgroupPlatform struct{ *plat.Fake }
+
+func (pgroupPlatform) Name() string { return "linux-pgroup" }
+
+func TestProcessGroupAdmissionPerRequest(t *testing.T) {
+	e := testkit.New(t)
+	a := admitter(e)
+	a.P = pgroupPlatform{e.F}
+	j := job(700, true)
+	j.ClientLimit = &plat.CgroupLimit{LimitMB: 2048, RoomMB: 2048}
+	for i, room := range []float64{2048, 1348, 648, 648} {
+		j.ClientLimit.RoomMB = room
+		reason := a.Decide(j, 1, 1, nil, j)
+		if (reason == "") != (i < 2) {
+			t.Fatalf("job %d, %.0f MiB left: %q", i+1, room, reason)
+		}
+	}
+	if got := a.HeadPlan(j).Room; got != 648-273 {
+		t.Fatalf("limited head has %.0f MB to offer", got)
+	}
+	j.ClientLimit.RoomMB = 0
+	j.NeedMB = 128
+	if a.TryAdmitFast(j) == "" {
+		t.Fatal("fast lane admitted a job with zero cgroup headroom")
+	}
+	j.ClientLimit.RoomMB = 264 // 128 + the 2 GiB hard line (136)
+	if reason := a.TryAdmitFast(j); reason != "" {
+		t.Fatalf("fast lane: %s", reason)
+	}
+	if reason := a.Decide(job(4096, true), 1, 1, nil, nil); reason != "" {
+		t.Fatalf("unconstrained next client: %s", reason)
+	}
+	if a.C.FloorMB != 4096 || e.F.Mem.AvailMB != 20000 {
+		t.Fatal("request changed daemon defaults")
+	}
+}
+
+// Exercise the run supervisor's actual join and the daemon's decoded record.
+// Only the client has a cgroup limit, so the two ends cannot share a reading.
+func TestRunSendsClientBudget(t *testing.T) {
+	e, _, setAvail := queueEnv(t)
+	setAvail(20000)
+	client := pgroupPlatform{plat.NewFake()}
+	client.Mem.ClientLimit = &plat.CgroupLimit{LimitMB: 2048, RoomMB: 1377}
+	r := New(e.C, client, "ramroom")
+	j := job(700, true)
+	j.ClientPID = e.AddProc("ramroom", nil, 1, 1)
+	if code := r.waitAdmission(j, 1, 2, ""); code != 0 {
+		t.Fatalf("join exit %d", code)
+	}
+	if j.AdmitAvailMB != 1377 {
+		t.Fatalf("daemon admitted using %.0f MiB, want the client’s 1377", j.AdmitAvailMB)
+	}
+	running := e.S.RunningJobs()
+	if len(running) != 1 || running[0].ClientLimit == nil || *running[0].ClientLimit != *client.Mem.ClientLimit {
+		t.Fatalf("client budget missing from admitted request: %+v", running)
+	}
+}

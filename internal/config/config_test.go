@@ -140,3 +140,26 @@ func TestRemoveSocketDir(t *testing.T) {
 		t.Fatal("the state dir must stay")
 	}
 }
+
+func TestSliceBudgetRespectsExplicitThresholds(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("RAMROOM_CONFIG", file)
+	if err := os.WriteFile(file, []byte("slice='agents.slice'\nhard_mb=180\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadForSlice(func(slice string) (float64, bool) {
+		if slice != "agents.slice" {
+			t.Fatalf("budget requested for %q", slice)
+		}
+		return 2048, true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.FloorMB != 273 || c.HardMB != 180 || c.UnknownNeedMB != 512 {
+		t.Fatalf("startup floor/hard/unknown %v/%v/%v", c.FloorMB, c.HardMB, c.UnknownNeedMB)
+	}
+	if floor, hard := c.Thresholds(1024); floor != 256 || hard != 180 {
+		t.Fatalf("request floor/hard %v/%v", floor, hard)
+	}
+}

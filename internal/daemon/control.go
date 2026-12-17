@@ -145,6 +145,13 @@ func (d *Daemon) tableRows() []queue.TableRow {
 // control answers the socket ops that are not about waiting in the queue.
 func (d *Daemon) control(m queue.Msg) queue.Msg {
 	switch m.Op {
+	case "working_set_peak":
+		d.usage.mu.Lock()
+		defer d.usage.mu.Unlock()
+		if r := d.usage.jobs[m.ID]; r != nil && r.wsPeak != nil {
+			return queue.Msg{Op: "reply", OK: true, Data: *r.wsPeak}
+		}
+		return queue.Msg{Op: "reply"}
 	case "jobs":
 		var vs []JobView
 		for _, j := range d.S.RunningJobs() {

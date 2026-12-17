@@ -5,7 +5,9 @@ $version = (Get-Content "$here\VERSION" -Raw).Trim()
 if ($env:RAMROOM_DEV_BIN) { & $env:RAMROOM_DEV_BIN @args; exit $LASTEXITCODE }
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
 $asset = "ramroom-windows-$arch.exe"
-$data = if ($env:CLAUDE_PLUGIN_DATA) { $env:CLAUDE_PLUGIN_DATA } else { Join-Path $env:LOCALAPPDATA 'ramroom' }
+# One cache per user, the same folder bin/ramroom uses from Git Bash (not
+# $env:CLAUDE_PLUGIN_DATA, which only hooks and monitors get).
+$data = Join-Path $env:LOCALAPPDATA 'ramroom'
 $bin = Join-Path $data "bin\ramroom-$version-windows-$arch.exe"
 if (-not (Test-Path $bin)) {
   $line = Select-String -Path "$here\SHA256SUMS" -Pattern " $([regex]::Escape($asset))$" | Select-Object -First 1

@@ -1,10 +1,13 @@
 package runner
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/mcpware/ramroom/internal/msg"
+	"github.com/mcpware/ramroom/internal/plat"
 	"github.com/mcpware/ramroom/internal/state"
 	"github.com/mcpware/ramroom/internal/testkit"
 )
@@ -128,5 +131,138 @@ func TestVariantSiblingRelease(t *testing.T) {
 	k.Variant = "python3 new.py 9"
 	if r := a.siblingWait(k); r != "" || k.NeedMB != 3000 || k.NeedSource != "label_max" {
 		t.Fatalf("label max: %q %+v", r, k)
+	}
+}
+
+func TestOverrideRunHint(t *testing.T) {
+	for _, tc := range []struct {
+		lang  string
+		count int
+		mem   string
+		want  bool
+	}{
+		{"yue", 3, "8G", true}, {"en", 3, "8G", true}, {"en", 2, "8G", false}, {"en", 3, "2G", true},
+	} {
+		e, _, setAvail := queueEnv(t)
+		setAvail(1000)
+		e.C.NoAutostart = true
+		logs := testkit.CaptureLog(t)
+		cmd := []string{"python3", "alloc.py", "900"}
+		label, variant := DeriveLabel(cmd), DeriveVariant(cmd)
+		for i := 0; i < tc.count; i++ {
+			e.S.RecordRun(state.HistoryRec{Label: label, Variant: variant, PeakMB: 1024})
+		}
+		e.S.RecordRun(state.HistoryRec{Label: label, Variant: "python3 alloc.py 1300", PeakMB: 7000})
+		r := New(e.C, e.F, "ramroom")
+		msg.SetLang(tc.lang)
+		var buf strings.Builder
+		r.Stderr = &buf
+		r.Run(Options{Cmd: cmd, Mem: tc.mem, MaxWait: 0})
+		declared, _, _ := ParseSizeMB(tc.mem)
+		expected := declared
+		if tc.count >= 3 {
+			expected = 1024
+		}
+		requests := logs("run_request")
+		if len(requests) != 1 || requests[0]["need_mb"] != expected {
+			t.Fatalf("reservation: %v", requests)
+		}
+		events := logs("mem_overridden")
+		if !tc.want {
+			if len(events) != 0 || strings.Contains(buf.String(), "You declared") {
+				t.Fatal(tc, events, buf.String())
+			}
+			continue
+		}
+		if len(events) != 1 || events[0]["variant"] != variant || events[0]["record_count"] != 3.0 || events[0]["max_peak_mb"] != 1024.0 || events[0]["declared_mb"] != declared {
+			t.Fatal(events)
+		}
+		want := fmt.Sprintf("You declared %.1f GB. Across its last 3 runs, this command peaked at 1.0 GB. Queuing with 1.0 GB.", declared/1024)
+		if tc.lang == "yue" {
+			want = "你報 8.0 GB，呢條指令最近 3 次最高 1.0 GB，用 1.0 GB 排隊"
+		}
+		if !strings.Contains(buf.String(), want) || strings.Count(buf.String(), want) != 1 {
+			t.Fatal(buf.String())
+		}
+	}
+}
+
+func TestWrapperLabelAndVariant(t *testing.T) {
+	for _, prefix := range []string{"time -v -o x.txt", "/usr/bin/time --output x -f fmt --format fmt", "setsid -f", "taskset -c 0-3", "taskset ff", "unshare -r", "unshare --propagation private -R /tmp/root"} {
+		argv := append(strings.Fields(prefix), "python3", "a.py")
+		if l, v := DeriveLabel(argv), DeriveVariant(argv); l != "a.py" || v != "python3 a.py" {
+			t.Errorf("%s: %s / %s", prefix, l, v)
+		}
+	}
+}
+
+type completedScope struct {
+	plat.Running
+	spec plat.JobSpec
+	rc   int
+	s    *state.Store
+}
+
+func (r completedScope) Handle() plat.Handle { return plat.Handle{Mode: "systemd", Unit: r.spec.Unit} }
+func (r completedScope) MaxRSSMB() float64   { return 0 }
+func (r completedScope) Wait() (int, error) {
+	peak := 5432.0
+	return 99, r.s.WriteResult(r.spec.ID, state.Result{PeakMB: &peak, RC: r.rc, OOMKills: 1})
+}
+
+type scopeFake struct {
+	*plat.Fake
+	rc int
+	s  *state.Store
+}
+
+func (p scopeFake) Start(spec plat.JobSpec) (plat.Running, error) {
+	return completedScope{spec: spec, rc: p.rc, s: p.s}, nil
+}
+
+func TestScopeResultRecorded(t *testing.T) {
+	for _, rc := range []int{0, 137} {
+		e, _, avail := queueEnv(t)
+		avail(30000)
+		e.C.NoAutostart = true
+		log := testkit.CaptureLog(t)
+		r := New(e.C, scopeFake{e.F, rc, e.S}, "ramroom")
+		if got := r.Run(Options{Cmd: []string{"worker"}, MaxWait: 3}); got != rc {
+			t.Fatal(got)
+		}
+		end := log("job_end")
+		if len(end) != 1 || end[0]["oom_kill"] != (rc != 0) || end[0]["peak_mb"] != 5432.0 || (len(log("oom_child")) == 1) != (rc == 0) {
+			t.Fatal(end, log("oom_child"))
+		}
+	}
+}
+
+func TestVariantOverrideUsesPeaksAndP90(t *testing.T) {
+	e := testkit.New(t)
+	a := admitter(e)
+	record := func(peak float64) {
+		t.Helper()
+		if err := e.S.RecordRun(state.HistoryRec{Label: "worker", Variant: "worker arg", PeakMB: peak, Secs: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(0)
+	record(10)
+	record(10)
+	if n := a.Estimate("worker", "worker arg", 8000, true); n.MB != 8000 {
+		t.Fatal("only two recorded peaks", n)
+	}
+	for i := 0; i < 7; i++ {
+		record(10)
+	}
+	record(1000)
+	if n := a.Estimate("worker", "worker arg", 8000, true); n.MB != 10 || n.Source != "variant" {
+		t.Fatal("variant p90", n)
+	}
+	if n := a.Estimate("worker", "worker new", 8000, true); n.MB != 8000 {
+		t.Fatal("new variant", n)
+	}
+	if n := a.Estimate("never-seen", "never-seen", 1, true); n.MB != 1 {
+		t.Fatal("unknown estimate", n)
 	}
 }

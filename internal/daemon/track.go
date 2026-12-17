@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"github.com/mcpware/ramroom/internal/msg"
 	"math"
+	"sort"
 	"sync"
 
 	"github.com/mcpware/ramroom/internal/config"
+	"github.com/mcpware/ramroom/internal/plat"
 	"github.com/mcpware/ramroom/internal/state"
 )
 
@@ -30,6 +32,7 @@ type usageRec struct {
 	bucketStart float64
 	lastCur     float64
 	lastPeak    float64
+	wsPeak      *float64
 	lifetime    float64
 }
 
@@ -46,16 +49,23 @@ func (u *usageTracker) record(id string) (*state.UsageRecord, bool) {
 	return &state.UsageRecord{T: r.t, Since: r.since, Samples: append([][2]float64(nil), r.samples...), Lifetime: r.lifetime}, true
 }
 
-func (u *usageTracker) sample(d *Daemon, jobs []*state.Job, now float64) {
+func (u *usageTracker) sample(d *Daemon, jobs []*state.Job, now float64) map[string]plat.Usage {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	var observed map[string]plat.Usage
+	if d.P.Name() == "linux-systemd" {
+		observed = make(map[string]plat.Usage, len(jobs))
+	}
 	live := map[string]bool{}
 	for _, j := range jobs {
-		us := d.P.Usage(j.Handle)
+		live[j.ID] = true
+		us := d.S.MeasuredUsage(j)
 		if !us.OK {
 			continue
 		}
-		live[j.ID] = true
+		if observed != nil && j.Handle.Mode == "systemd" {
+			observed[j.ID] = us
+		}
 		r, ok := u.jobs[j.ID]
 		var high float64
 		switch {
@@ -67,6 +77,10 @@ func (u *usageTracker) sample(d *Daemon, jobs []*state.Job, now float64) {
 			high = us.PeakMB
 		default:
 			high = math.Max(us.CurMB, r.lastCur)
+		}
+		if us.WorkingSet && (r.wsPeak == nil || us.CurMB > *r.wsPeak) {
+			v := us.CurMB
+			r.wsPeak = &v
 		}
 		r.lastCur, r.lastPeak, r.t = us.CurMB, us.PeakMB, now
 		r.lifetime = math.Max(r.lifetime, math.Max(high, us.PeakMB))
@@ -95,20 +109,22 @@ func (u *usageTracker) sample(d *Daemon, jobs []*state.Job, now float64) {
 			d.S.RemoveUsage(id)
 		}
 	}
+	return observed
 }
 
 // runawayTracker: spec-ramd-go §7. One sample per job per tick, kept for the
 // window plus a minute.
 type runawayTracker struct {
-	samples map[string][][2]float64
-	flagged map[string]bool
-	frozen  map[string]bool
-	why     map[string]string
+	samples         map[string][][2]float64
+	flagged         map[string]bool
+	frozen          map[string]bool
+	simulatedFrozen map[string]bool
+	why             map[string]string
 }
 
 func newRunawayTracker() *runawayTracker {
 	return &runawayTracker{samples: map[string][][2]float64{}, flagged: map[string]bool{}, frozen: map[string]bool{},
-		why: map[string]string{}}
+		simulatedFrozen: map[string]bool{}, why: map[string]string{}}
 }
 
 func (r *runawayTracker) add(id string, now, mb float64) {
@@ -132,12 +148,39 @@ func at(s [][2]float64, t float64) (float64, bool) {
 	return best, bestD <= 5
 }
 
-// judge: all three must hold.
+const (
+	runawayReservationFactor = 1.2 // spec §17.4 判斷值
+	fastWindowSeconds        = 30
+	fastFillSeconds          = 120 // spec §17.4 判斷值
+)
+
+// growth compares the latest reading with the closest sample at the start
+// of the interval. A young item uses its first reading and actual elapsed time.
+func growth(samples [][2]float64, seconds float64) (delta, elapsed float64) {
+	if len(samples) < 2 {
+		return 0, 0
+	}
+	last := samples[len(samples)-1]
+	target := last[0] - seconds
+	i := sort.Search(len(samples), func(i int) bool { return samples[i][0] >= target })
+	if i > 0 && target-samples[i-1][0] <= samples[i][0]-target {
+		i--
+	}
+	return last[1] - samples[i][1], last[0] - samples[i][0]
+}
+
+// The fast rule projects the last 30 seconds. For the window rule, all three must hold.
 //  1. every minute of the last window higher than the minute before (no plateau);
 //  2. total growth over the window ≥ RunawayMinGrowthMB;
 //  3. at the last minute's rate, free memory runs out within RunawayFillWithin.
 func (r *runawayTracker) judge(id string, now, availMB float64, c *config.Config) (bool, string) {
 	s := r.samples[id]
+	if len(s) > 0 && now-s[0][0] >= fastWindowSeconds {
+		delta, elapsed := growth(s, fastWindowSeconds)
+		if elapsed > 0 && delta > 0 && availMB*elapsed <= delta*fastFillSeconds {
+			return true, fmt.Sprintf(msg.T("快規則：每分鐘升 %.0fMB，照咁 %.1f 分鐘食晒可用嘅 %.0fMB", "fast rule: growing %.0f MB per minute, exhausting free memory in %.1f min (%.0f MB free)"), delta*60/elapsed, availMB*elapsed/delta/60, availMB)
+		}
+	}
 	win := c.RunawayWindow.Seconds()
 	steps := int(math.Round(win / 60))
 	if steps < 1 {
@@ -169,6 +212,6 @@ func (r *runawayTracker) judge(id string, now, availMB float64, c *config.Config
 	if fillMin > c.RunawayFillWithin.Minutes() {
 		return false, ""
 	}
-	return true, fmt.Sprintf(msg.T("%.0f 秒內一路升咗 %.0fMB，而家每分鐘升 %.0fMB，照咁 %.1f 分鐘食晒可用嘅 %.0fMB", "over %.0f s it grew without pause by %.0f MB, now %.0f MB per minute; at this rate free memory runs out in %.1f min (%.0f MB free)"),
+	return true, fmt.Sprintf(msg.T("窗口規則：%.0f 秒內一路升咗 %.0fMB，而家每分鐘升 %.0fMB，照咁 %.1f 分鐘食晒可用嘅 %.0fMB", "window rule: over %.0f s it grew without pause by %.0f MB, now %.0f MB per minute; at this rate free memory runs out in %.1f min (%.0f MB free)"),
 		win, growth, ratePerMin, fillMin, availMB)
 }

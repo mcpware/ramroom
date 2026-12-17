@@ -84,7 +84,7 @@ func newEnv(t *testing.T, extraConfig string) *env {
 		"RAMROOM_STATE_DIR="+filepath.Join(dir, "state"), "RAMROOM_CONFIG="+cfg, "RAMROOM_TEST_AVAILABLE_MB=@"+e.avail,
 		"RAMROOM_TEST_PRESSURE=0", "RAMROOM_NO_AUTOSTART=1", "RAMROOM_TEST_SETTLE_S=1", "RAMROOM_TEST_JOB_STOP_TIMEOUT_S=5",
 		"RAMROOM_CLAUDE_SESSIONS_DIR="+filepath.Join(dir, "sessions"), "CLAUDE_CODE_SESSION_ID=",
-		"RAMROOM_TEST_OWNER=agent-e2e")
+		"RAMROOM_TEST_OWNER=agent-e2e", "CODEX_THREAD_ID=", "CODEX_SESSION_ID=", "RAMROOM_JOB_ID=", "RAMROOM_JOB_SCOPE=")
 	return e
 }
 
@@ -321,11 +321,11 @@ func TestE4DaemonStopsAndRestarts(t *testing.T) {
 
 // E6: a runaway job is flagged; with act it is frozen below FLOOR and the owner is told.
 func TestE6Runaway(t *testing.T) {
-	e := newEnv(t, "runaway_action = \"act\"\n")
+	e := newEnv(t, "guarded_emergency = false\nrunaway_action = \"act\"\n")
 	extra := []string{"RAMROOM_TEST_RUNAWAY_WINDOW_S=30", "RAMROOM_TEST_RUNAWAY_MIN_GROWTH_MB=300", "CLAUDE_CODE_SESSION_ID=S-e2e"}
 	e.vars = append(e.vars, extra...)
 	e.startDaemon()
-	c := e.cmd(nil, append([]string{"run", "--detach", "--label", "grow"}, hog(1200, 30, "--rate", "20")...)...)
+	c := e.cmd(nil, append([]string{"run", "--detach", "--label", "grow", "--mem", "400M"}, hog(1200, 30, "--rate", "20")...)...)
 	if out, err := c.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -399,7 +399,7 @@ func TestE7Autostart(t *testing.T) {
 
 // E8: the supervisor dies; the daemon force-stops the orphaned job.
 func TestE8Orphan(t *testing.T) {
-	e := newEnv(t, "")
+	e := newEnv(t, "guarded_emergency = false\n")
 	e.startDaemon()
 	c := e.cmd(nil, append([]string{"run", "--label", "orph"}, hog(50, 600)...)...)
 	if err := c.Start(); err != nil {

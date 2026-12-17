@@ -3,10 +3,13 @@
 package plat
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
+
+	"github.com/mcpware/ramroom/internal/logx"
 )
 
 // fakeCG builds a fake /sys/fs/cgroup tree: files maps a path relative to the
@@ -155,7 +158,7 @@ func TestLinuxMemoryUsesCgroup(t *testing.T) {
 	})
 	self := filepath.Join(t.TempDir(), "cgroup")
 	os.WriteFile(self, []byte("0::/s\n"), 0o644)
-	l := &linux{cgRoot: root, cgSelf: self}
+	l := &linux{cgRoot: root, cgSelf: self, caller: true}
 	got := l.withCgroup(MemInfo{TotalMB: 30720, AvailMB: 20000})
 	if got.AvailMB != 1536 || got.LimitMB != 2048 || got.FloorBaseMB() != 2048 {
 		t.Fatalf("limited: %+v", got)
@@ -184,4 +187,148 @@ func TestReadOOMKills(t *testing.T) {
 		t.Fatal("no oom_kill line must not be ok")
 	}
 	var _ SelfOOMCounter = (*linux)(nil)
+}
+
+func TestReadMemoryStat(t *testing.T) {
+	dir := fakeCG(t, map[string]string{"memory.stat": "file 10485760\nfile_dirty 7\nshmem 0\nanon 1572864\ninactive_file 6291456\n"})
+	got := readMemoryStat(dir)
+	want := MemoryStat{FileMB: 10, AnonMB: 1.5, InactiveFileMB: 6}
+	if got == nil || *got != want {
+		t.Fatalf("readMemoryStat = %+v, want %+v", got, want)
+	}
+	for _, contents := range []string{"anon 0\n", "anon x\nfile 0\nshmem 0\ninactive_file 0\n"} {
+		if got := readMemoryStat(fakeCG(t, map[string]string{"memory.stat": contents})); got != nil {
+			t.Fatalf("invalid memory.stat %q gave %+v", contents, got)
+		}
+	}
+}
+
+func TestWorkloadCgroupAncestry(t *testing.T) {
+	const user = "user.slice/user-1000.slice/user@1000.service"
+	const daemon = user + "/app.slice/observer.service"
+	const slice = user + "/batch.slice/batch-jobs.slice"
+	root := fakeCG(t, map[string]string{
+		"cgroup.controllers":       "memory",
+		daemon + "/memory.max":     itoa(200 * mb),
+		daemon + "/memory.current": itoa(3 * mb),
+		slice + "/memory.max":      "max",
+	})
+	proc := fakeCG(t, map[string]string{"self/cgroup": "0::/" + daemon + "\n"})
+	l := &linux{systemd: true, cgRoot: root, cgSelf: filepath.Join(proc, "self", "cgroup"), userCG: filepath.Join(root, user)}
+	log := filepath.Join(t.TempDir(), "events")
+	logx.SetFile(log)
+	t.Cleanup(func() { logx.SetFile("") })
+	l.SetMemoryScope("batch-jobs.slice", false)
+	host := MemInfo{AvailMB: 13000, TotalMB: 30720, Pressure: .28}
+	if got := l.withCgroup(host); got != host {
+		t.Fatalf("200 MiB observer affected the unlimited job slice: %+v", got)
+	}
+	write := func(dir, name string, value int64) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, dir, name), []byte(itoa(value*mb)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(user, "memory.max", 4096)
+	write(user, "memory.current", 3500)
+	write(slice, "memory.max", 2048)
+	write(slice, "memory.current", 512)
+	for _, run := range []bool{false, true} {
+		l.SetMemoryScope("batch-jobs.slice", run)
+		got := l.withCgroup(host)
+		if got.AvailMB != 596 || got.LimitMB != 2048 || got.ClientLimit != nil {
+			t.Fatalf("systemd run=%v: %+v", run, got)
+		}
+	}
+	events, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Count(events, []byte(`"event":"cgroup_none"`)) != 1 || bytes.Count(events, []byte(`"event":"cgroup_limit"`)) != 1 {
+		t.Fatalf("expected one log per limit state: %s", events)
+	}
+
+}
+
+func TestProcessGroupBudgetRefresh(t *testing.T) {
+	root := fakeCG(t, map[string]string{
+		"cgroup.controllers":      "memory",
+		"jobs/memory.max":         itoa(2048 * mb),
+		"jobs/memory.current":     itoa(600 * mb),
+		"observer/memory.max":     itoa(200 * mb),
+		"observer/memory.current": "0",
+	})
+	proc := fakeCG(t, map[string]string{"self/cgroup": "0::/jobs", "42/cgroup": "0::/jobs", "daemon/cgroup": "0::/observer"})
+	host := MemInfo{TotalMB: 30720, AvailMB: 13000}
+	client := &linux{cgRoot: root, cgSelf: filepath.Join(proc, "self", "cgroup"), caller: true}
+	daemon := &linux{cgRoot: root, cgSelf: filepath.Join(proc, "daemon", "cgroup")}
+	reported := client.withCgroup(host).ClientLimit
+	if reported == nil || reported.LimitMB != 2048 || reported.RoomMB != 1448 {
+		t.Fatalf("client report %+v", reported)
+	}
+	if got := daemon.withCgroup(host); got != host {
+		t.Fatalf("daemon global budget %+v", got)
+	}
+	if err := os.WriteFile(filepath.Join(root, "jobs/memory.current"), []byte(itoa(1500*mb)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := daemon.ClientBudget(42, 0, host.TotalMB, reported); got == nil || got.RoomMB != 548 {
+		t.Fatalf("queued client after usage rose: %+v", got)
+	}
+	if got := daemon.ClientBudget(9999, 0, host.TotalMB, reported); got != reported {
+		t.Fatalf("invisible client lost its reported budget: %+v", got)
+	}
+	if err := os.WriteFile(filepath.Join(root, "jobs/memory.max"), []byte("max"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := daemon.ClientBudget(42, 0, host.TotalMB, reported); got != nil {
+		t.Fatalf("removed limit: %+v", got)
+	}
+}
+
+func TestCgroupWorkingSetAndSliceRoom(t *testing.T) {
+	dir := fakeCG(t, map[string]string{"test.slice/memory.current": "5368709120", "test.slice/memory.peak": "6442450944", "test.slice/memory.stat": "inactive_file 3221225472\nfile_dirty 1048576\nfile_writeback 2097152", "test.slice/memory.high": "8589934592"})
+	l := &linux{userCG: dir, systemd: true}
+	if u := cgroupUsage(filepath.Join(dir, "test.slice")); !u.WorkingSet || u.CurMB != 2048 || u.PeakMB != 0 {
+		t.Fatalf("usage %+v", u)
+	}
+	if room, ok := l.SliceRoomMB("test.slice", 0); !ok || room != 6141 {
+		t.Fatal(room, ok)
+	}
+}
+
+func TestScopeChildOOM(t *testing.T) {
+	dir := fakeCG(t, map[string]string{"memory.events.local": "oom_kill 0", "memory.events": "oom_kill 1"})
+	if scopeOOMCount(dir, 137) != 0 || scopeOOMCount(dir, 0) != 1 {
+		t.Fatal("descendant OOM classification")
+	}
+	os.Remove(filepath.Join(dir, "memory.events.local"))
+	if scopeOOMCount(dir, 137) != 1 {
+		t.Fatal("missing fallback counter")
+	}
+}
+
+func TestResetFailedOnlyOwnedInvocation(t *testing.T) {
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "reset")
+	t.Setenv("RESET_TEST_CALLS", calls)
+	script := "#!/bin/sh\ncase \"$2\" in\nshow) printf 'ActiveState=%s\\nInvocationID=current\\nResult=timeout\\n' \"$RESET_TEST_STATE\";;\nreset-failed) echo \"$*\" >> \"$RESET_TEST_CALLS\";;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	r := scopeRunning{h: Handle{Unit: "ramroom-test.scope"}}
+	t.Setenv("RESET_TEST_STATE", "failed")
+	r.ResetFailed("another")
+	r.ResetFailed("")
+	t.Setenv("RESET_TEST_STATE", "active")
+	r.ResetFailed("current")
+	if _, err := os.Stat(calls); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	t.Setenv("RESET_TEST_STATE", "failed")
+	r.ResetFailed("current")
+	if b, err := os.ReadFile(calls); err != nil || string(b) != "--user reset-failed ramroom-test.scope\n" {
+		t.Fatal(string(b), err)
+	}
 }

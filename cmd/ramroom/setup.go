@@ -104,7 +104,8 @@ func cmdSetup(c *config.Config, p plat.Platform, args []string) int {
 	var stopFirst multi
 	fs.Var(&stopFirst, "stop-first", `program to stop first when RAM runs out, e.g. "name=Chrome,process=chrome,when=danger" (repeatable)`)
 	noStopFirst := fs.Bool("no-stop-first", false, "register no programs (clears the list)")
-	var reap, service, resume, autoQueue triBool
+	var reap, service, resume, autoQueue, codexIdle triBool
+	fs.Var(&codexIdle, "reap-idle-codex", "Linux: close idle local Codex terminals in detached tmux under pressure (default false)")
 	fs.Var(&autoQueue, "auto-queue", "Claude Code/Codex hook: put commands that used 1 GB or more before in the queue by themselves (true/false; default false)")
 	fs.Var(&reap, "reap-idle-sessions", "when RAM runs out, close the Claude session nobody talked to longest (true/false)")
 	fs.Var(&service, "service", "start the daemon at login (true/false)")
@@ -147,6 +148,9 @@ func cmdSetup(c *config.Config, p plat.Platform, args []string) int {
 			return 2
 		}
 		f.StopFirst = append(f.StopFirst, sf)
+	}
+	if codexIdle.set {
+		f.ReapIdleCodex = codexIdle.v
 	}
 	if reap.set {
 		f.ReapIdleClaudeSessions = bptr(reap.v)
@@ -269,13 +273,28 @@ func printHooks(c *config.Config) {
 	}
 	exe := stableSelf() // front-end QA S2: survives plugin updates
 	hook := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "Bash|Agent",
-		"hooks": []any{map[string]any{"type": "command", "command": shellQuote(exe) + " hint --codex", "timeout": 5}}}}}}
+		"hooks": []any{map[string]any{"type": "command", "command": codexHookQuote(exe) + " hint --codex", "timeout": 5}}}}}}
 	b, _ := json.MarshalIndent(hook, "  ", "  ")
 	fmt.Println(msg.T("  Codex：ramroom 唔會自己改 Codex 設定。想 Codex 都有呢個提示，將下面加入 ~/.codex/hooks.json（已經有就併埋 PreToolUse），再喺 Codex 打 /hooks 信任佢：",
 		"  Codex: ramroom does not edit Codex settings. To get these hints in Codex too, add this to ~/.codex/hooks.json (merge into PreToolUse if the file exists), then trust it with /hooks in Codex:"))
 	fmt.Println("  " + string(b))
 	logx.Event("setup_codex_hook_printed", logx.F{"hint": c.Hint, "auto_queue": c.AutoQueue, "exe": exe,
 		"stable": exe != self()})
+}
+
+// codexHookQuote quotes the binary path for Codex's hooks.json. Codex runs a
+// hook command with $SHELL -lc on Unix and with %COMSPEC% /C (cmd.exe) on
+// Windows (openai/codex codex-rs/hooks/src/engine/command_runner.rs,
+// build_command and default_shell_program); cmd.exe does not treat single
+// quotes as quoting, so Windows gets double quotes.
+func codexHookQuote(s string) string {
+	if runtime.GOOS != "windows" {
+		return shellQuote(s)
+	}
+	if !strings.ContainsAny(s, " &|<>^()%!,;=") {
+		return s
+	}
+	return `"` + s + `"`
 }
 
 func shellQuote(s string) string {

@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,7 +33,7 @@ var version = "dev"
 const usage = `ramroom — share one machine's RAM between AI sessions
 
   ramroom run [--mem 3G] [--label NAME] [--checkpoint] [--restart] [--max-wait SEC] [--detach] [--urgent WHY] -- <cmd...>
-  ramroom status [--json] [--top]      machine, jobs, queue, sessions, recent stops
+  ramroom status [--all] [--json] [--top]      machine, jobs, queue, sessions, recent stops
   ramroom watch [--session ID]         print this session's job notices (Claude Code plugin monitor)
   ramroom stop <job-id>                ask a job to stop
   ramroom thaw <job-id>                unfreeze a job ramroom froze
@@ -43,14 +44,15 @@ const usage = `ramroom — share one machine's RAM between AI sessions
   ramroom note "<what I am doing>"     experimental (coord = "on"): this conversation's one line
   ramroom say "<message>" [--to NAME]  experimental: a short message about memory or the queue
   ramroom inbox                        experimental: messages for this conversation
-  ramroom sessions                     Claude sessions and whether they may be reaped
+  ramroom board                        print the local live Markdown board
+  ramroom sessions                     Claude and eligible Codex terminals
   ramroom reap <name> [--force]        reap one idle Claude session now
-  ramroom resume <name>|--all          reopen reaped Claude sessions
+  ramroom resume <name>|--all          reopen recovered sessions
   ramroom estimate --sizes 1,3,10 --full 100 -- <cmd with {n}>
   ramroom setup [--defaults | flags]   write the config file (required before first use)
   ramroom survey [--days 21] [--json]  read your recent Claude/Codex sessions and the system OOM log, suggest settings
   ramroom hint [--codex]               PreToolUse hook (reads the hook JSON on stdin; plugin and Codex)
-  ramroom daemon [--dry-run|--shadow] [--once]
+  ramroom daemon [--dry-run|--shadow [--read-state <dir>]] [--once]
   ramroom version
 `
 
@@ -80,17 +82,19 @@ func stableSelf() string {
 	return self()
 }
 
-func load(p plat.Platform) *config.Config {
-	mi, _ := p.Memory()
-	c, err := config.LoadLimited(mi.FloorBaseMB(), mi.Limited()) // spec-ramd-go §16.11: a cgroup limit is the "total" for the floor
+func load(p plat.Platform, run bool) *config.Config {
+	c, err := config.LoadForSlice(func(slice string) (float64, bool) {
+		if l, ok := p.(plat.WorkloadMemory); ok {
+			l.SetMemoryScope(slice, run)
+		}
+		mi, _ := p.Memory()
+		return mi.FloorBaseMB(), mi.Limited()
+	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ramroom:", err)
 		os.Exit(78)
 	}
 	msg.SetLang(c.Language)
-	if err := c.EnsureDirs(); err == nil {
-		logx.SetFile(c.LogFile())
-	}
 	logx.Configure(c.LogMaxMB, c.LogDetail == "full")
 	return c
 }
@@ -116,14 +120,31 @@ func realMain(args []string) int {
 		return 0
 	}
 	p := plat.New()
-	c := load(p)
+	c := load(p, sub == "run")
+	if sub == "daemon" {
+		return cmdDaemon(c, p, rest)
+	}
+	if err := c.EnsureDirs(); err == nil {
+		logx.SetFile(c.LogFile())
+	}
 	switch sub {
 	case "run":
 		return cmdRun(c, p, rest)
 	case "_exec":
 		return cmdExec(c, p, rest)
-	case "daemon":
-		return cmdDaemon(c, p, rest)
+	case "board":
+		s := state.New(c, p)
+		if _, fresh := s.Daemon(); !fresh {
+			fmt.Fprintln(os.Stderr, "ramroom: daemon offline or stale")
+			return 1
+		}
+		var st daemon.Status
+		if !state.ReadJSON(c.StatusFile(), &st) || float64(time.Now().Unix())-st.T > 90 {
+			fmt.Fprintln(os.Stderr, "ramroom: waiting for a fresh snapshot")
+			return 1
+		}
+		fmt.Print(daemon.Board(st, s.RecentExits()))
+		return 0
 	case "status":
 		return cmdStatus(c, p, rest)
 	case "watch":
@@ -194,6 +215,7 @@ func cmdDaemon(c *config.Config, p plat.Platform, args []string) int {
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "decide and log, never act")
 	shadow := fs.Bool("shadow", false, "dry-run beside another daemon: log only, write no shared state")
+	readDir := fs.String("read-state", "", "read foreign state in shadow mode")
 	once := fs.Bool("once", false, "one tick")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -202,12 +224,18 @@ func cmdDaemon(c *config.Config, p plat.Platform, args []string) int {
 		fmt.Fprintln(os.Stderr, msg.T("ramroom: 未設定，daemon 唔開（行 `ramroom setup`）", "ramroom: not set up, so the daemon does not start (run `ramroom setup`)"))
 		return runner.ExitNotConfigured
 	}
+	if *readDir != "" && !*shadow {
+		fmt.Fprintln(os.Stderr, "ramroom: --read-state requires --shadow")
+		return 2
+	}
 	if *shadow { // spec-ramd-go §9.3: beside the live daemon, in a log of its own
 		logx.SetFile(filepath.Join(c.StateDir, "ramroom-shadow.log"))
+	} else {
+		logx.SetFile(c.LogFile())
 	}
 	d := daemon.New(c, p)
 	d.DryRun = d.DryRun || *dry
-	d.Shadow, d.Once = *shadow, *once
+	d.Shadow, d.Once, d.S.ReadDir = *shadow, *once, *readDir
 	if err := d.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "ramroom:", err)
 		return 1
@@ -231,6 +259,7 @@ func age(sec float64) string {
 func cmdStatus(c *config.Config, p plat.Platform, args []string) int {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "machine-readable")
+	all := fs.Bool("all", false, "show all status details")
 	top := fs.Bool("top", false, "list the programs using the most RAM (for setup)")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -310,7 +339,7 @@ func cmdStatus(c *config.Config, p plat.Platform, args []string) int {
 		needMB, _ := t["need_mb"].(float64)
 		fmt.Printf(msg.T("  %d. %-22.22s %-28.28s 要 %.0fMB  等咗 %s\n", "  %d. %-22.22s %-28.28s needs %.0f MB  waiting %s\n"), i+1, t["owner"], t["label"], needMB, age(now-qa))
 	}
-	if c.Coord { // spec-ramd-go §12.2 (experimental)
+	if c.Coord { // spec-ramd-go §12.2 (experimental, opt-in: shown in compact status too, §18.7)
 		if r, err := queue.Ask(c.SocketFile(), queue.Msg{Op: "notes"}); err == nil && r.OK {
 			b, _ := json.Marshal(r.Data)
 			var ns []daemon.Note
@@ -325,9 +354,16 @@ func cmdStatus(c *config.Config, p plat.Platform, args []string) int {
 			}
 		}
 	}
+	for _, u := range st.Strays {
+		fmt.Printf(msg.T("冇人認嘅 unit：%s 用緊 %.0fMB，預留 0MB，行咗 %s\n", "stray unit: %s using %.0f MB, reserved 0 MB, running for %s\n"), u.Unit, u.MB, age(u.StartedAge))
+	}
+	strays := map[string]bool{}
+	for _, u := range st.Strays {
+		strays[u.Unit] = true
+	}
 	var others []plat.SliceUnit
 	for _, u := range st.SliceUnits {
-		if !strings.HasPrefix(u.Unit, "ramroom-") {
+		if *all && !strays[u.Unit] && !s.JobUnitPrefix(u.Unit) {
 			others = append(others, u)
 		}
 	}
@@ -337,41 +373,49 @@ func cmdStatus(c *config.Config, p plat.Platform, args []string) int {
 			fmt.Printf("  %-50.50s %6.0fMB\n", u.Unit, u.MB)
 		}
 	}
-	if len(st.Runaway) > 0 {
+	if *all && len(st.Runaway) > 0 {
 		fmt.Println(msg.T("\n失控 job：", "\nrunaway jobs:"))
 		for id, why := range st.Runaway {
 			fmt.Printf(msg.T("  %s：%s\n", "  %s: %s\n"), id, why)
 		}
 	}
 	r := runner.New(c, p, self())
-	if killed := r.T.KilledSessions(false); len(killed) > 0 {
-		fmt.Printf(msg.T("\n被 ramroom 收咗、未救返嘅 Claude session：%d 個（`ramroom resume <名>` 救返）\n", "\nClaude sessions ramroom closed, not reopened yet: %d (`ramroom resume <name>` reopens)\n"), len(killed))
+	killed := r.T.KilledSessions(false)
+	slices.Reverse(killed)
+	killed = slices.DeleteFunc(killed, func(k sessions.Killed) bool { return (!*all && k.T < now-7*86400) || r.T.TranscriptUpdated(k) })
+	if len(killed) > 0 || !*all {
+		if *all {
+			fmt.Printf(msg.T("\n被 ramroom 收咗、未救返嘅 session：%d 個（`ramroom resume <名>` 救返）\n", "\nSessions ramroom closed, not reopened yet: %d (`ramroom resume <name>` reopens)\n"), len(killed))
+		} else {
+			fmt.Printf(msg.T("\n最近 7 日收咗、未救返嘅 session：%d 個\n", "\nSessions closed in the last 7 days, still to reopen: %d\n"), len(killed))
+			killed = killed[:min(5, len(killed))]
+		}
 		for _, k := range killed {
 			fmt.Printf(msg.T("  %-30.30s 收咗 %s 前，原因：%.60s\n", "  %-30.30s closed %s ago: %.60s\n"), k.Name, age(now-k.T), k.Reason)
 		}
 	}
-	if ev := events.Since(c.EventsFile(), now-86400); len(ev) > 0 {
-		fmt.Println(msg.T("\n最近 24 小時嘅背景 job 通知：", "\nbackground job notices, last 24 h:"))
-		start := 0
-		if len(ev) > 10 {
-			start = len(ev) - 10
-		}
-		for _, e := range ev[start:] {
-			fmt.Println("  " + events.Format(e))
+	if *all {
+		ev := events.Since(c.EventsFile(), 0)
+		ev = slices.DeleteFunc(ev, func(e events.Event) bool { return e.Session == "" })
+		if len(ev) > 0 {
+			fmt.Println(msg.T("\n背景 job 通知：", "\nbackground job notices:"))
+			for _, e := range ev {
+				fmt.Println("  " + events.Format(e))
+			}
 		}
 	}
-	if len(st.Recent) > 0 {
+	recent := st.Recent
+	if !*all {
+		recent = slices.DeleteFunc(recent, func(a daemon.Action) bool { return a.At < now-86400 || a.Kind == "freeze" || a.DryRun || a.Error != "" })
+	}
+	if len(recent) > 0 {
 		fmt.Println(msg.T("\n最近停過：", "\nrecently stopped:"))
-		start := 0
-		if len(st.Recent) > 10 {
-			start = len(st.Recent) - 10
-		}
-		for _, a := range st.Recent[start:] {
+		for _, a := range recent {
 			dr := ""
 			if a.DryRun {
 				dr = msg.T("（dry-run）", " (dry-run)")
 			}
-			fmt.Printf("  %s %-16s %-40.40s %.50s%s\n", time.Unix(int64(a.At), 0).Format("15:04:05"), a.Tier, a.Target, a.Why, dr)
+			fmt.Printf("  %s %-16s %-40.40s %.50s%s\n", time.Unix(int64(a.At), 0).Format("2006-01-02 15:04:05"), a.Tier, a.Target, a.Why, dr)
 		}
 	}
 	return 0
@@ -471,6 +515,21 @@ func cmdStopThaw(c *config.Config, p plat.Platform, sub string, args []string) i
 	s := state.New(c, p)
 	j := findJob(s, args[0])
 	if j == nil {
+		if sub == "stop" && !c.NeverStopUnits[args[0]] {
+			for _, u := range s.StrayUnits(s.RunningJobs(), p.SliceUnits(c.Slice)) {
+				if u.Unit != args[0] {
+					continue
+				}
+				if err := p.StopUnit(u.Unit); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					return 1
+				}
+				logx.Event("stop_cli", logx.F{"unit": u.Unit})
+				return 0
+			}
+
+		}
+
 		fmt.Fprintf(os.Stderr, msg.T("ramroom: 搵唔到行緊嘅 job %q，或者唔止一個 job 對得上（用完整 id；`ramroom status` 睇）\n", "ramroom: no running job %q, or more than one matches (use the full id; see `ramroom status`)\n"), args[0])
 		return 1
 	}
@@ -497,7 +556,7 @@ func cmdStopThaw(c *config.Config, p plat.Platform, sub string, args []string) i
 func cmdSessions(c *config.Config, p plat.Platform) int {
 	r := runner.New(c, p, self())
 	procs, _ := p.Procs()
-	ss := r.T.List(procs)
+	ss := append(r.T.List(procs), r.T.Codex(procs)...)
 	fmt.Printf(msg.T("%-28s %-6s %7s %7s %7s  可唔可以收\n", "%-28s %-6s %7s %7s %7s  may ramroom close it\n"), "session", msg.T("狀態", "status"), "idle", msg.T("冇傾", "no talk"), "RAM")
 	for _, s := range ss {
 		why := r.T.Reapable(s)

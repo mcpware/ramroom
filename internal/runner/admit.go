@@ -57,7 +57,7 @@ func ParseSizeMB(s string) (float64, bool, error) {
 	return n, true, nil
 }
 
-var wrappers = map[string]bool{"nice": true, "ionice": true, "env": true, "nohup": true, "time": true,
+var wrappers = map[string]bool{"nice": true, "ionice": true, "env": true, "nohup": true, "time": true, "setsid": true, "unshare": true,
 	"stdbuf": true, "chrt": true, "taskset": true}
 
 var assignRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
@@ -162,7 +162,32 @@ func normalizeArgv(argv []string) []string {
 	for i < len(toks) {
 		t := toks[i]
 		b := base(t)
-		if assignRE.MatchString(t) || wrappers[b] {
+		if wrappers[b] {
+			i++
+			for i < len(toks) && strings.HasPrefix(toks[i], "-") {
+				opt := toks[i]
+				i++
+				if opt == "--" {
+					break
+				}
+				switch b {
+				case "time":
+					if opt == "-o" || opt == "--output" || opt == "-f" || opt == "--format" {
+						i++
+					}
+				case "unshare":
+					switch opt {
+					case "--map-user", "--map-group", "--map-users", "--map-groups", "--propagation", "--setgroups", "-R", "--root", "-w", "--wd", "-S", "--setuid", "-G", "--setgid", "--monotonic", "--boottime":
+						i++
+					}
+				}
+			}
+			if b == "taskset" {
+				i++
+			}
+			continue
+		}
+		if assignRE.MatchString(t) {
 			i++
 			continue
 		}
@@ -231,6 +256,13 @@ func IsDaily(c *config.Config, cwd, owner string) bool {
 // Mem returns the machine's memory with test overrides applied.
 func Mem(c *config.Config, p plat.Platform) (plat.MemInfo, error) {
 	mi, err := p.Memory()
+	// On this host, the 4 GiB reserve protects the desktop. The 16 GiB
+	// memory.high check is separate. Never close desktop apps for slice pressure.
+	if c.GuardedEmergency && p.Name() == "linux-systemd" && c.Slice == "agents.slice" && mi.HostAvailableMB > 0 && mi.LimitMB > 0 {
+		if _, ok := p.SliceRoomMB(c.Slice, c.SliceBudgetMB); ok {
+			mi.AvailMB, mi.LimitMB = mi.HostAvailableMB, 0
+		}
+	}
 	if v, ok := config.TestValue(c.TestAvailableMB); ok {
 		mi.AvailMB, err = v, nil
 	}
@@ -240,6 +272,39 @@ func Mem(c *config.Config, p plat.Platform) (plat.MemInfo, error) {
 	return mi, err
 }
 
+type admissionMemory struct {
+	plat.MemInfo
+	floor, hard float64
+}
+
+func (m admissionMemory) afterFreeing(freed float64) float64 {
+	available := m.AvailMB + freed
+	if m.ClientLimit != nil && m.LimitMB > 0 {
+		available = math.Min(available, m.LimitMB)
+	}
+	return available
+}
+
+// A process-group budget belongs to this request, including re-evaluations
+// and backfill estimates. Global daemon memory and thresholds stay shared.
+func (a *Admitter) jobMemory(j *state.Job) (admissionMemory, error) {
+	host, err := Mem(a.C, a.P)
+	mi := admissionMemory{MemInfo: host, floor: a.C.FloorMB, hard: a.C.HardMB}
+	if err != nil || j.ClientLimit == nil {
+		return mi, err
+	}
+	limit := j.ClientLimit
+	if p, ok := a.P.(plat.WorkloadMemory); ok {
+		limit = p.ClientBudget(j.ClientPID, j.ClientStart, mi.TotalMB, limit)
+	}
+	if limit != nil {
+		mi.AvailMB = math.Min(mi.AvailMB, limit.RoomMB)
+		mi.ClientLimit, mi.LimitMB = limit, limit.LimitMB
+		mi.floor, mi.hard = a.C.Thresholds(limit.LimitMB)
+	}
+	return mi, nil
+}
+
 func (a *Admitter) sliceRoom() (float64, bool) {
 	return a.P.SliceRoomMB(a.C.Slice, a.C.SliceBudgetMB)
 }
@@ -247,12 +312,12 @@ func (a *Admitter) sliceRoom() (float64, bool) {
 // TryAdmitFast: spec-ramd §3.4c. Ignore queue order, reservations, pressure
 // and FloorMB; keep HardMB free; never start while the daemon is stopping things.
 func (a *Admitter) TryAdmitFast(j *state.Job) string {
-	mi, err := Mem(a.C, a.P)
+	mi, err := a.jobMemory(j)
 	if err != nil {
 		return msg.T("讀唔到 RAM：", "cannot read memory: ") + err.Error()
 	}
-	if mi.AvailMB-j.NeedMB < a.C.HardMB {
-		return fmt.Sprintf(msg.T("快線都唔夠位：可用 %.0fMB − 呢個 job %.0fMB，要留 ≥%.0fMB", "no room even in the fast lane: %.0f MB free − this job %.0f MB, must keep ≥%.0f MB"), mi.AvailMB, j.NeedMB, a.C.HardMB)
+	if mi.AvailMB-j.NeedMB < mi.hard {
+		return fmt.Sprintf(msg.T("快線都唔夠位：可用 %.0fMB − 呢個 job %.0fMB，要留 ≥%.0fMB", "no room even in the fast lane: %.0f MB free − this job %.0f MB, must keep ≥%.0f MB"), mi.AvailMB, j.NeedMB, mi.hard)
 	}
 	if room, ok := a.sliceRoom(); ok && room-j.NeedMB < 0 {
 		return fmt.Sprintf(msg.T("%s 已經滿：剩 %.0fMB − 呢個 job %.0fMB", "%s is full: %.0f MB left − this job %.0f MB"), a.C.Slice, room, j.NeedMB)
@@ -269,7 +334,7 @@ func (a *Admitter) TryAdmit(j *state.Job) string {
 	if a.IsFastLane(j) {
 		return a.TryAdmitFast(j)
 	}
-	mi, err := Mem(a.C, a.P)
+	mi, err := a.jobMemory(j)
 	if err != nil {
 		return msg.T("讀唔到 RAM：", "cannot read memory: ") + err.Error()
 	}
@@ -281,9 +346,9 @@ func (a *Admitter) TryAdmit(j *state.Job) string {
 		buffer = a.S.BufferMB(running) // spec-ramd-go §16.13 item 1: one shared buffer, not the sum
 	}
 	headroom := mi.AvailMB - buffer - j.NeedMB
-	if headroom < a.C.FloorMB {
+	if headroom < mi.floor {
 		return fmt.Sprintf(msg.T("RAM 唔夠：可用 %.0fMB%s − 呢個 job %.0fMB = %.0fMB，要留 ≥%.0fMB", "not enough RAM: %.0f MB free%s − this job %.0f MB = %.0f MB, must keep ≥%.0f MB"),
-			mi.AvailMB, bufferTerm(buffer), j.NeedMB, headroom, a.C.FloorMB)
+			mi.AvailMB, bufferTerm(buffer), j.NeedMB, headroom, mi.floor)
 	}
 	sliceRoom, haveSlice := a.sliceRoom()
 	if haveSlice && sliceRoom-buffer-j.NeedMB < 0 {
@@ -297,14 +362,14 @@ func (a *Admitter) TryAdmit(j *state.Job) string {
 	}
 	// spec-ramd-go §16.13 item 2: the old rule (the sum of every unspent
 	// reservation) would have refused it, the shared buffer admits it
-	j.Pooled = mi.AvailMB-unspent-j.NeedMB < a.C.FloorMB || (haveSlice && sliceRoom-unspent-j.NeedMB < 0)
+	j.Pooled = mi.AvailMB-unspent-j.NeedMB < mi.floor || (haveSlice && sliceRoom-unspent-j.NeedMB < 0)
 	j.AdmitAvailMB, j.AdmitUnspentMB, j.AdmitBufferMB = math.Round(mi.AvailMB), math.Round(unspent), math.Round(buffer)
 	if dailyLane {
 		j.Lane = "daily"
 	}
 	if j.Pooled {
 		logx.Event("pooled", logx.F{"job": j.ID, "label": j.Label, "need_mb": j.NeedMB, "avail_mb": math.Round(mi.AvailMB),
-			"buffer_mb": math.Round(buffer), "unspent_sum_mb": math.Round(unspent), "floor_mb": a.C.FloorMB,
+			"buffer_mb": math.Round(buffer), "unspent_sum_mb": math.Round(unspent), "floor_mb": mi.floor,
 			"buffer_job": a.S.BufferHolder(a.S.RunningJobs())})
 	}
 	return ""
@@ -505,12 +570,16 @@ func SimilarNeedMB(l state.Learned, label string) (Similar, bool) {
 // Estimate is a new job's need (spec-ramd-go §16.12): (1) this whole command's
 // p90; (2) else the label's highest peak ever kept (arguments never seen may
 // need more than all before); (3) else similar labels (§16.1); (4) else
-// UnknownNeedMB. --mem is taken when larger (spec-ramd §3.4).
+// UnknownNeedMB. --mem is taken when larger until a variant has three peaks (§18.2).
 func (a *Admitter) Estimate(label, variant string, declared float64, hasDeclared bool) Need {
 	base := Need{MB: a.C.UnknownNeedMB, Source: "unknown"}
-	if v, ok := a.S.VariantNeedMB(label, variant); ok {
+	if peaks := a.S.VariantPeaks(label, variant); len(peaks) > 0 {
+		v := state.Percentile(peaks, a.C.PeakPctl)
 		base = Need{MB: v, Known: true, Source: "variant"}
 		logx.Event("estimate_variant", logx.F{"label": label, "variant": variant, "variant_mb": math.Round(v), "declared_mb": declared})
+		if len(peaks) >= overrideMinRecords {
+			return base
+		}
 	} else if m, ok := a.S.LabelMaxMB(label); ok {
 		// known (measured for this label) but no fast lane: IsFastLane only trusts step (1)
 		base = Need{MB: m, Known: true, Source: "label_max", Ref: label}
@@ -642,7 +711,7 @@ func (p Plan) etaField() any {
 // slice): the same numbers TryAdmit uses (the shared buffer, spec-ramd-go
 // §16.13). ok=false if memory cannot be read.
 func (a *Admitter) freeRoom(j *state.Job) (float64, bool) {
-	mi, err := Mem(a.C, a.P)
+	mi, err := a.jobMemory(j)
 	if err != nil {
 		return 0, false
 	}
@@ -653,7 +722,7 @@ func (a *Admitter) freeRoom(j *state.Job) (float64, bool) {
 // by what they use now, and the shared buffer is taken over the jobs still
 // running (spec-ramd-go §16.13; before it, every ended job gave back its whole
 // reservation).
-func (a *Admitter) roomAfter(j *state.Job, mi plat.MemInfo, running []*state.Job, ended map[string]bool) float64 {
+func (a *Admitter) roomAfter(j *state.Job, mi admissionMemory, running []*state.Job, ended map[string]bool) float64 {
 	freed := 0.0
 	var rest []*state.Job
 	for _, r := range running {
@@ -668,7 +737,7 @@ func (a *Admitter) roomAfter(j *state.Job, mi plat.MemInfo, running []*state.Job
 	if !(j.Daily && j.NeedMB <= a.C.DailyLaneMaxMB) {
 		buffer = a.S.BufferMB(rest)
 	}
-	room := mi.AvailMB + freed - buffer - a.C.FloorMB
+	room := mi.afterFreeing(freed) - buffer - mi.floor
 	if sr, ok := a.sliceRoom(); ok {
 		room = math.Min(room, sr+freed-buffer)
 	}
@@ -702,7 +771,7 @@ func (a *Admitter) runSecs(j *state.Job) float64 {
 // covered = T unknown.
 func (a *Admitter) HeadPlan(head *state.Job) Plan {
 	now := a.now()
-	mi, err := Mem(a.C, a.P)
+	mi, err := a.jobMemory(head)
 	if err != nil {
 		return Plan{}
 	}
@@ -799,7 +868,7 @@ func (a *Admitter) headInfeasible(head *state.Job) (infeasible, bool) {
 	if head == nil || a.IsFastLane(head) {
 		return infeasible{}, false
 	}
-	mi, err := Mem(a.C, a.P)
+	mi, err := a.jobMemory(head)
 	if err != nil {
 		return infeasible{}, false
 	}
@@ -809,13 +878,13 @@ func (a *Admitter) headInfeasible(head *state.Job) (infeasible, bool) {
 		cur, _ := a.S.Cur(r)
 		sumCur += cur
 	}
-	if head.NeedMB+a.C.FloorMB <= mi.AvailMB+sumCur {
+	if head.NeedMB+mi.floor <= mi.afterFreeing(sumCur) {
 		return infeasible{}, false
 	}
-	inf := infeasible{Room: a.roomAfter(head, mi, running, nil), AllRoom: mi.AvailMB + sumCur - a.C.FloorMB}
+	inf := infeasible{Room: a.roomAfter(head, mi, running, nil), AllRoom: mi.afterFreeing(sumCur) - mi.floor}
 	a.logOnce("infeasible:"+head.ID, "head_infeasible", logx.F{"head": head.ID, "label": head.Label, "need_mb": head.NeedMB,
 		"avail_mb": math.Round(mi.AvailMB), "running_cur_mb": math.Round(sumCur), "running_jobs": len(running),
-		"floor_mb": a.C.FloorMB, "room_now_mb": math.Round(inf.Room), "room_all_ended_mb": math.Round(inf.AllRoom)})
+		"floor_mb": mi.floor, "room_now_mb": math.Round(inf.Room), "room_all_ended_mb": math.Round(inf.AllRoom)})
 	return inf, true
 }
 

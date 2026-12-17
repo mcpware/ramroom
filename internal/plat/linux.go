@@ -5,6 +5,7 @@ package plat
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"math"
 	"os"
@@ -29,6 +30,8 @@ type linux struct {
 	clkTck    float64
 	bootEpoch float64
 	cgRoot    string // /sys/fs/cgroup (spec-ramd-go §16.11)
+	slice     string
+	caller    bool
 	cgSelf    string // /proc/self/cgroup
 	cgMu      sync.Mutex
 	cgLogged  string // last cgroup reading logged, so each state is logged once
@@ -116,7 +119,7 @@ func (l *linux) Memory() (MemInfo, error) {
 	if !ok {
 		return MemInfo{}, fmt.Errorf("MemAvailable missing from /proc/meminfo")
 	}
-	out := MemInfo{TotalMB: mi["MemTotal"], AvailMB: avail, SwapFreeMB: mi["SwapFree"],
+	out := MemInfo{HostAvailableMB: avail, TotalMB: mi["MemTotal"], AvailMB: avail, SwapFreeMB: mi["SwapFree"],
 		Pressure: psiSomeAvg10(), PressureName: "PSI some avg10"}
 	return l.withCgroup(out), nil
 }
@@ -126,8 +129,22 @@ func (l *linux) Memory() (MemInfo, error) {
 // what counts; no limit, unreadable or cgroup v1 keeps MemAvailable. Each
 // state is logged once (the first reading, before the log file is set, waits).
 func (l *linux) withCgroup(mi MemInfo) MemInfo {
-	self, _ := os.ReadFile(l.cgSelf)
-	cg, why := readCgroupLimit(l.cgRoot, self, mi.TotalMB)
+	var cg cgroupMem
+	var why string
+	switch {
+	case l.systemd:
+		rel, err := filepath.Rel(l.cgRoot, l.userSlice(l.slice))
+		if err != nil {
+			why = "unreadable"
+		} else {
+			cg, why = limitAt(l.cgRoot, "/"+rel, mi.TotalMB)
+		}
+	case l.caller:
+		self, _ := os.ReadFile(l.cgSelf)
+		cg, why = readCgroupLimit(l.cgRoot, self, mi.TotalMB)
+	default:
+		why = "per_job"
+	}
 	l.cgMu.Lock()
 	defer l.cgMu.Unlock()
 	if why != "" {
@@ -138,12 +155,60 @@ func (l *linux) withCgroup(mi MemInfo) MemInfo {
 		return mi
 	}
 	out := applyCgroup(mi, cg)
+	if !l.systemd && l.caller {
+		out.ClientLimit = &CgroupLimit{LimitMB: cg.LimitMB, RoomMB: cg.RoomMB}
+	}
 	if key := fmt.Sprintf("limit:%s:%.0f:%d", cg.Path, cg.LimitMB, cg.Layers); l.cgLogged != key && logx.Ready() {
 		l.cgLogged = key
 		logx.Event("cgroup_limit", logx.F{"cgroup": cg.Path, "limit_mb": cg.LimitMB, "room_mb": cg.RoomMB,
 			"layers": cg.Layers, "mem_available_mb": math.Round(mi.AvailMB), "available_mb": math.Round(out.AvailMB)})
 	}
 	return out
+}
+
+// SetMemoryScope is called while loading config, before the first memory read.
+func (l *linux) SetMemoryScope(slice string, caller bool) {
+	l.slice, l.caller = slice, caller
+}
+
+// systemd expands batch-heavy.slice under batch.slice. The user manager is
+// the root of the user slice hierarchy, including when the leaf is not active yet.
+func (l *linux) userSlice(slice string) string {
+	dir := l.userCG
+	if slice == "-.slice" {
+		return dir
+	}
+	for i, c := range slice {
+		if c == '-' {
+			dir = filepath.Join(dir, slice[:i]+".slice")
+		}
+	}
+	return filepath.Join(dir, slice)
+}
+
+// ClientBudget refreshes headroom while the job waits. Read the supervisor's
+// membership as seen by the daemon (cgroup namespace paths can differ).
+func (l *linux) ClientBudget(pid int, start uint64, totalMB float64, reported *CgroupLimit) *CgroupLimit {
+	if pid <= 0 || start != 0 && !l.ProcAlive(pid, start) {
+		return reported
+	}
+	procDir := filepath.Dir(filepath.Dir(l.cgSelf))
+	b, err := os.ReadFile(filepath.Join(procDir, strconv.Itoa(pid), "cgroup"))
+	if err != nil {
+		return reported
+	}
+	cg, why := readCgroupLimit(l.cgRoot, b, totalMB)
+	if why == "no_limit" {
+		if _, err := os.Stat(filepath.Join(l.cgRoot, cg.Path)); err != nil {
+			return reported
+		}
+		return nil
+	}
+	if why != "" {
+		// The daemon may not be able to see the client's hierarchy.
+		return reported
+	}
+	return &CgroupLimit{LimitMB: cg.LimitMB, RoomMB: cg.RoomMB}
 }
 
 // --- jobs --------------------------------------------------------------------------------
@@ -190,7 +255,7 @@ func (l *linux) Start(spec JobSpec) (Running, error) {
 		"nice", "-n", "10", "ionice", "-c3", spec.Self, "_exec", spec.ID, strconv.Itoa(spec.OOMAdj), "--"}
 	argv = append(argv, spec.Cmd...)
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir, cmd.Env = spec.Dir, spec.Env
+	cmd.Dir, cmd.Env = spec.Dir, append(spec.Env, "RAMROOM_JOB_SCOPE="+spec.Unit)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = spec.Stdin, spec.Stdout, spec.Stderr
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -240,13 +305,7 @@ func (l *linux) Usage(h Handle) Usage {
 		}
 		return Usage{CurMB: mb, OK: true}
 	}
-	cg := l.cgFor(h.Unit)
-	cur, ok := readInt(filepath.Join(cg, "memory.current"))
-	if !ok {
-		return Usage{}
-	}
-	peak, _ := readInt(filepath.Join(cg, "memory.peak"))
-	return Usage{CurMB: float64(cur) / 1048576, PeakMB: float64(peak) / 1048576, OK: true}
+	return cgroupUsage(l.cgFor(h.Unit))
 }
 
 func (l *linux) Alive(h Handle) bool {
@@ -271,6 +330,8 @@ func (l *linux) Stop(h Handle, force bool) error {
 	}
 	return l.pg.stop(ps, h, force)
 }
+
+func (l *linux) SupportsFreeze() bool { return true }
 
 func (l *linux) Freeze(h Handle, on bool) error {
 	if h.Mode == "systemd" {
@@ -297,7 +358,14 @@ func oomKillsIn(cg string) int {
 
 // readOOMKills: memory.events oom_kill of cg; ok=false when unreadable.
 func readOOMKills(cg string) (int, bool) {
-	b, err := os.ReadFile(filepath.Join(cg, "memory.events"))
+	if n, ok := oomEventFile(filepath.Join(cg, "memory.events.local")); ok {
+		return n, true
+	}
+	return oomEventFile(filepath.Join(cg, "memory.events"))
+}
+
+func oomEventFile(path string) (int, bool) {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return 0, false
 	}
@@ -322,16 +390,22 @@ func (l *linux) SelfOOMKills() (int, bool) {
 
 // ScopeResult is read by `ramroom _exec` inside its own scope just before it
 // exits: the scope's memory.peak and OOM kills (spec-ramd §3.8).
-func ScopeResult() (peakMB float64, oomKills int, ok bool) {
+func ScopeResult(rc int) (peakMB float64, oomKills int, ok bool) {
 	cg := selfCgroup()
 	if cg == "" {
 		return 0, 0, false
 	}
 	peak, ok := readInt(filepath.Join(cg, "memory.peak"))
-	if !ok {
-		return 0, 0, false
+	return float64(peak) / 1048576, scopeOOMCount(cg, rc), ok
+}
+
+// Successful commands also report descendant kills for the oom_child diagnostic.
+func scopeOOMCount(cg string, rc int) int {
+	n := oomKillsIn(cg)
+	if rc == 0 && n == 0 {
+		n, _ = oomEventFile(filepath.Join(cg, "memory.events"))
 	}
-	return float64(peak) / 1048576, oomKillsIn(cg), true
+	return n
 }
 
 func selfCgroup() string {
@@ -346,8 +420,123 @@ func selfCgroup() string {
 	return "/sys/fs/cgroup" + rel
 }
 
+// ScopeInvocation is captured by _exec before starting the worker, including
+// workers whose wrapper will later receive SIGKILL and cannot write a final result.
+func ScopeInvocation(id string) string {
+	unit := filepath.Base(selfCgroup())
+	if unit != os.Getenv("RAMROOM_JOB_SCOPE") || !strings.HasPrefix(unit, "ramroom-") || !strings.HasSuffix(unit, "-"+id+".scope") {
+		return ""
+	}
+	out, err := exec.Command("systemctl", "--user", "show", "--value", "-p", "InvocationID", unit).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func (r *scopeRunning) ResetFailed(invocation string) {
+	if invocation == "" {
+		return
+	}
+	for {
+		out, err := exec.Command("systemctl", "--user", "show", "-p", "InvocationID", "-p", "ActiveState", "-p", "Result", r.h.Unit).Output()
+		if err != nil {
+			return
+		}
+		fields := map[string]string{}
+		for _, line := range strings.Split(string(out), "\n") {
+			key, v, _ := strings.Cut(line, "=")
+			fields[key] = v
+		}
+		if fields["InvocationID"] != invocation {
+			return
+		}
+		switch fields["ActiveState"] {
+		case "deactivating":
+			time.Sleep(time.Second)
+		case "failed":
+			err := systemctl("reset-failed", r.h.Unit)
+			f := logx.F{"unit": r.h.Unit, "Result": fields["Result"]}
+			if err != nil {
+				f["error"] = err.Error()
+			}
+			logx.Event("reset_failed", f)
+			return
+		default:
+			return
+		}
+	}
+}
+
+// StopScopeLeftovers runs inside the scope after _exec has saved the main result.
+func StopScopeLeftovers(id string) {
+	cg := selfCgroup()
+	unit := filepath.Base(cg)
+	if unit != os.Getenv("RAMROOM_JOB_SCOPE") || !strings.HasPrefix(unit, "ramroom-") || !strings.HasSuffix(unit, "-"+id+".scope") {
+		return
+	}
+	count := otherScopeProcesses(cg)
+	if count < 0 {
+		logx.Event("error", logx.F{"where": "read_leftovers", "unit": unit, "job": id})
+		return
+	}
+	if count == 0 {
+		return
+	}
+	// systemctl belongs to the scope it is stopping. It can receive SIGTERM
+	// before its reply reaches us. Verify the result instead of guessing.
+	err := systemctl("stop", "--no-block", unit)
+	if err != nil {
+		for i := 0; i < 5 && otherScopeProcesses(cg) != 0; i++ {
+			time.Sleep(20 * time.Millisecond)
+		}
+		// A child may ignore TERM. A deactivating scope is already owned by
+		// systemd's stop timeout. The supervisor checks the final result.
+		status, _ := userControl("show", "--value", "-p", "ActiveState", unit)
+		if otherScopeProcesses(cg) != 0 && strings.TrimSpace(string(status)) != "deactivating" {
+			logx.Event("error", logx.F{"where": "stop_leftovers", "unit": unit, "job": id, "error": err.Error()})
+			return
+		}
+	}
+	logx.Event("leftover_stopped", logx.F{"job": id, "unit": unit, "processes": count})
+}
+
+func otherScopeProcesses(cg string) int {
+	count := 0
+	err := filepath.WalkDir(cg, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Name() != "cgroup.procs" {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, pid := range strings.Fields(string(b)) {
+			if pid != strconv.Itoa(os.Getpid()) {
+				count++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return -1
+	}
+	return count
+}
+
+// Bound the emergency path even when the user bus stalls or a helper holds its pipes.
+func userControl(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "systemctl", append([]string{"--user"}, args...)...)
+	cmd.WaitDelay = 100 * time.Millisecond
+	return cmd.CombinedOutput()
+}
 func systemctl(args ...string) error {
-	out, err := exec.Command("systemctl", append([]string{"--user"}, args...)...).CombinedOutput()
+	out, err := userControl(args...)
 	if err != nil {
 		return fmt.Errorf("systemctl --user %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -368,6 +557,7 @@ type pstat struct {
 	ppid, pgrp int
 	start      uint64
 	comm       string
+	state      string
 }
 
 func readStat(pid int) (pstat, bool) {
@@ -375,6 +565,10 @@ func readStat(pid int) (pstat, bool) {
 	if err != nil {
 		return pstat{}, false
 	}
+	return parseStat(b)
+}
+
+func parseStat(b []byte) (pstat, bool) {
 	open := bytes.IndexByte(b, '(')
 	close := bytes.LastIndexByte(b, ')')
 	if open < 0 || close < 0 {
@@ -387,7 +581,7 @@ func readStat(pid int) (pstat, bool) {
 	ppid, _ := strconv.Atoi(rest[1])
 	pgrp, _ := strconv.Atoi(rest[2])
 	start, _ := strconv.ParseUint(rest[19], 10, 64)
-	return pstat{ppid: ppid, pgrp: pgrp, start: start, comm: string(b[open+1 : close])}, true
+	return pstat{state: rest[0], ppid: ppid, pgrp: pgrp, start: start, comm: string(b[open+1 : close])}, true
 }
 
 func readArgs(pid int) []string {
@@ -436,6 +630,7 @@ func (l *linux) procs(full bool) ([]Proc, error) {
 			continue
 		}
 		p := Proc{PID: pid, PPID: st.ppid, PGID: st.pgrp, Start: st.start, Name: st.comm}
+		p.Zombie = st.state == "Z" || st.state == "X"
 		if full {
 			p.Args = readArgs(pid)
 			if len(p.Args) > 0 {
@@ -500,7 +695,8 @@ func (l *linux) UnitActive(unit string) bool {
 	if !l.systemd {
 		return false
 	}
-	return exec.Command("systemctl", "--user", "is-active", "--quiet", unit).Run() == nil
+	_, err := userControl("is-active", "--quiet", unit)
+	return err == nil
 }
 
 func (l *linux) StopUnit(unit string) error { return systemctl("stop", "--no-block", unit) }
@@ -509,8 +705,11 @@ func (l *linux) UnitInfo(unit string) UnitInfo {
 	if !l.systemd {
 		return UnitInfo{}
 	}
-	out, _ := exec.Command("systemctl", "--user", "show", unit, "-p", "ActiveState", "-p", "MemoryCurrent",
-		"-p", "ActiveEnterTimestampMonotonic").Output()
+	out, err := userControl("show", unit, "-p", "ActiveState", "-p", "MemoryCurrent", "-p", "ControlGroup",
+		"-p", "ActiveEnterTimestampMonotonic")
+	if err != nil {
+		return UnitInfo{}
+	}
 	kv := map[string]string{}
 	for _, line := range strings.Split(string(out), "\n") {
 		if k, v, ok := strings.Cut(line, "="); ok {
@@ -520,6 +719,11 @@ func (l *linux) UnitInfo(unit string) UnitInfo {
 	ui := UnitInfo{Active: kv["ActiveState"] == "active", StartedMin: 1e9}
 	if n, err := strconv.ParseFloat(kv["MemoryCurrent"], 64); err == nil {
 		ui.MB = n / 1048576
+	}
+	if cg := kv["ControlGroup"]; cg != "" {
+		if u := cgroupUsage(filepath.Join(l.cgRoot, cg)); u.OK {
+			ui.MB = u.CurMB
+		}
 	}
 	if us, err := strconv.ParseFloat(kv["ActiveEnterTimestampMonotonic"], 64); err == nil && us > 0 {
 		var ts unix.Timespec
@@ -553,10 +757,10 @@ func (l *linux) SliceUnits(slice string) []SliceUnit {
 		if err != nil {
 			continue
 		}
-		cur, _ := readInt(filepath.Join(dir, n, "memory.current"))
+		u := cgroupUsage(filepath.Join(dir, n))
 		// cgroup dir is created when the unit starts (Python ramd used st_ctime the same way)
 		ctime := time.Unix(statCtime(fi))
-		out = append(out, SliceUnit{Unit: n, MB: float64(cur) / 1048576, StartedAge: now.Sub(ctime).Seconds()})
+		out = append(out, SliceUnit{Unit: n, MB: u.CurMB, StartedAge: now.Sub(ctime).Seconds()})
 	}
 	return out
 }
@@ -568,25 +772,44 @@ func statCtime(fi os.FileInfo) (int64, int64) {
 	return fi.ModTime().Unix(), 0
 }
 
-// SliceRoomMB: memory.high (or the configured budget) − memory.current of the
+// SliceRoomMB: memory.high (or the configured budget) − working set of the
 // slice (Python mem.slice_room_mb). ok=false when there is no limit.
 func (l *linux) SliceRoomMB(slice string, budgetMB float64) (float64, bool) {
 	if !l.systemd {
 		return 0, false
 	}
 	dir := filepath.Join(l.userCG, slice)
-	cur, ok := readInt(filepath.Join(dir, "memory.current"))
-	if !ok {
+	u := cgroupUsage(dir)
+	if !u.OK {
 		return 0, false
+	}
+	// Dirty and in-flight pages are not immediately reclaimable. If the
+	// counters are unavailable use raw current, as on the Python host.
+	if u.WorkingSet {
+		b, _ := os.ReadFile(filepath.Join(dir, "memory.stat"))
+		seen := map[string]bool{}
+		for _, line := range strings.Split(string(b), "\n") {
+			key, val, _ := strings.Cut(line, " ")
+			if key != "file_dirty" && key != "file_writeback" {
+				continue
+			}
+			if n, err := strconv.ParseUint(strings.TrimSpace(val), 10, 64); err == nil {
+				seen[key] = true
+				u.CurMB += float64(n) / 1048576
+			}
+		}
+		if len(seen) != 2 || u.CurMB > u.RawCurrentMB {
+			u.CurMB = u.RawCurrentMB
+		}
 	}
 	hi, ok := readInt(filepath.Join(dir, "memory.high"))
 	if !ok {
 		if budgetMB <= 0 {
 			return 0, false
 		}
-		return budgetMB - float64(cur)/1048576, true
+		return budgetMB - u.CurMB, true
 	}
-	return float64(hi-cur) / 1048576, true
+	return float64(hi)/1048576 - u.CurMB, true
 }
 
 func (l *linux) UnitOfPID(pid int) string {

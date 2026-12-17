@@ -20,7 +20,14 @@ case "$(uname -m)" in
 esac
 ext=""; [ "$os" = windows ] && ext=.exe
 asset="ramroom-$os-$arch$ext"
-data="${CLAUDE_PLUGIN_DATA:-${XDG_CACHE_HOME:-$HOME/.cache}/ramroom}"
+# One cache per user, the same from every caller. Not $CLAUDE_PLUGIN_DATA: hooks
+# and monitors get it but the AI's shell does not, which fetched the binary twice
+# (front-end QA 2026-11-28). On Windows the same folder as ramroom-launch.ps1.
+if [ "$os" = windows ] && [ -n "${LOCALAPPDATA:-}" ]; then
+  data="$(cygpath -u "$LOCALAPPDATA" 2>/dev/null || printf '%s' "$LOCALAPPDATA")/ramroom"
+else
+  data="${XDG_CACHE_HOME:-$HOME/.cache}/ramroom"
+fi
 bin="$data/bin/ramroom-$version-$os-$arch$ext"
 
 if [ ! -x "$bin" ]; then

@@ -23,12 +23,16 @@ func Exec(s *state.Store, id string, oomAdj int, cmd []string) int {
 	if err := os.WriteFile("/proc/self/oom_score_adj", []byte(strconv.Itoa(oomAdj)), 0o644); err != nil {
 		logx.Event("error", logx.F{"where": "exec_oom_adj", "job": id, "error": err.Error()})
 	}
+	invocation := plat.ScopeInvocation(id)
+	if invocation != "" {
+		s.WriteResult(id, state.Result{Pending: true, Invocation: invocation})
+	}
 	t0 := time.Now()
 	c := exec.Command(cmd[0], cmd[1:]...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := c.Start(); err != nil {
 		os.Stderr.WriteString(msg.T("ramroom: 開唔到指令 ", "ramroom: cannot start ") + strconv.Quote(cmd[0]) + ": " + err.Error() + "\n")
-		s.WriteResult(id, state.Result{RC: 127, Error: err.Error()})
+		s.WriteResult(id, state.Result{Invocation: invocation, RC: 127, Error: err.Error()})
 		return 127
 	}
 	sigs := make(chan os.Signal, 4)
@@ -49,10 +53,15 @@ func Exec(s *state.Store, id string, oomAdj int, cmd []string) int {
 	} else if err != nil {
 		rc = 127
 	}
-	res := state.Result{RC: rc, Secs: time.Since(t0).Seconds()}
-	if peak, ooms, ok := plat.ScopeResult(); ok {
-		res.PeakMB, res.OOMKills = &peak, ooms
+	res := state.Result{Invocation: invocation, RC: rc, Secs: time.Since(t0).Seconds()}
+	peak, ooms, ok := plat.ScopeResult(rc)
+	res.OOMKills = ooms
+	if ok {
+		res.PeakMB = &peak
 	}
-	s.WriteResult(id, res)
+	if err := s.WriteResult(id, res); err != nil {
+		logx.Event("error", logx.F{"where": "write_result", "job": id, "error": err.Error()})
+	}
+	plat.StopScopeLeftovers(id)
 	return rc
 }

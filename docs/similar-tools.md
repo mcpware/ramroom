@@ -2,6 +2,18 @@
 
 [← README](../README.md) · [廣東話](similar-tools.zh-HK.md)
 
+## Choosing a tool in December 2026
+
+These are documented features. The historical comparison below covers November versions. There is no head-to-head speed test here.
+
+- [Robosled](https://github.com/robosled/robosled) (formerly coreslot) supports Linux, WSL2 and macOS and can restart jobs marked restartable.
+- [Hostslot](https://github.com/ryusenkei-inc/hostslot) also schedules CPU slots and assigns a development server port to each worktree.
+- [agent-queue](https://github.com/creatorofuniverses/agent-queue) offers CPU and memory budgets for Linux jobs.
+- [agentop](https://github.com/thesatellite-ai/agentop) lets you review idle sessions and close them manually.
+- [oomph](https://github.com/AVGVSTVS96/oomph) can pause fast-growing Linux processes.
+
+## 2026-11-28
+
 
 This problem got a lot of attention in late 2026, and several people built tools for it at the same time. I read the README and source of each one on 28 November 2026, and ran the ones that work on Linux in an isolated sandbox.
 

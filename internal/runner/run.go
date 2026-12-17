@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -132,6 +133,25 @@ func errString(err error) string {
 	return err.Error()
 }
 
+const (
+	overrideMinRecords = 3 // spec §18.2 判斷值
+	overrideFactor     = 2 // spec §18.2 判斷值
+)
+
+func (r *Runner) overrideHint(label, variant string, declared float64) {
+	peaks := r.S.VariantPeaks(label, variant)
+	if len(peaks) < overrideMinRecords {
+		return
+	}
+	used := state.Percentile(peaks, r.C.PeakPctl)
+	if declared == used || (declared < overrideFactor*used && used < overrideFactor*declared) {
+		return
+	}
+	peak := slices.Max(peaks)
+	r.say(msg.T("你報 %.1f GB，呢條指令最近 %d 次最高 %.1f GB，用 %.1f GB 排隊", "You declared %.1f GB. Across its last %d runs, this command peaked at %.1f GB. Queuing with %.1f GB."), declared/1024, len(peaks), peak/1024, used/1024)
+	logx.Event("mem_overridden", logx.F{"variant": variant, "declared_mb": declared, "record_count": len(peaks), "max_peak_mb": peak, "need_mb": used})
+}
+
 // Run is `ramroom run`. Returns the exit code to use.
 func (r *Runner) Run(o Options) (code int) {
 	cmd := o.Cmd
@@ -159,6 +179,14 @@ func (r *Runner) Run(o Options) (code int) {
 		r.say(msg.T("--urgent 要寫原因，例如 --urgent \"用家等緊睇結果\"", "--urgent needs a reason, e.g. --urgent \"the user is waiting for the result\""))
 		return 2
 	}
+	label := o.Label
+	if label == "" {
+		label = DeriveLabel(cmd)
+	}
+	variant := DeriveVariant(cmd)
+	if hasDeclared && !o.DetachedChild {
+		r.overrideHint(label, variant, declared)
+	}
 	if o.Detach && !o.DetachedChild {
 		return r.detach(o, cmd)
 	}
@@ -168,16 +196,11 @@ func (r *Runner) Run(o Options) (code int) {
 	}
 	EnsureDaemon(r.C, r.P, r.S, r.Self)
 
-	label := o.Label
-	if label == "" {
-		label = DeriveLabel(cmd)
-	}
 	owner := o.Owner
 	if owner == "" {
 		procs, _ := r.P.Procs()
 		owner = r.T.Owner(procs, os.Getpid(), r.Env)
 	}
-	variant := DeriveVariant(cmd)
 	est := r.A.Estimate(label, variant, declared, hasDeclared) // spec-ramd §3.4, spec-ramd-go §16.1, §16.12
 	learned, _ := r.S.LearnedNeedMB(label)
 	cwd, _ := os.Getwd()
@@ -219,10 +242,13 @@ func (r *Runner) Run(o Options) (code int) {
 		rc, peak, oomKills, lowerBound := r.launch(j)
 		r.S.UnregisterRunning(j.ID)
 		stopped, wasStopped := r.S.PopStopped(j.ID)
-		oom := oomKills > 0
+		oom := oomKills > 0 && rc != 0
+		if oomKills > 0 && rc == 0 {
+			logx.Event("oom_child", logx.F{"job": j.ID, "rc": rc, "oom_kills": oomKills})
+		}
 		secs := math.Round(time.Since(t0).Seconds()*10) / 10
 		r.S.RecordRun(state.HistoryRec{T: nowF(), Label: label, Owner: owner, NeedMB: j.NeedMB, PeakMB: math.Round(peak),
-			PeakLowerBound: lowerBound || oom, Secs: secs, RC: rc, OOMKill: oom, StoppedByRamd: wasStopped,
+			PeakMeasured: !lowerBound, PeakLowerBound: lowerBound || oom, Secs: secs, RC: rc, OOMKill: oom, StoppedByRamd: wasStopped,
 			Attempt: attempt, Platform: r.P.Name(), Variant: variant})
 		logx.Event("job_end", logx.F{"job": j.ID, "label": label, "rc": rc, "peak_mb": math.Round(peak), "oom_kill": oom,
 			"stopped_by_ramd": wasStopped, "secs": secs})
@@ -514,6 +540,10 @@ func (r *Runner) waitAdmission(j *state.Job, prio int, maxWait float64, urgent s
 			continue
 		}
 		lostSince = time.Time{}
+		if r.P.Name() == "linux-pgroup" {
+			mi, _ := r.P.Memory()
+			j.ClientLimit = mi.ClientLimit
+		}
 		admitted, err := queue.Join(conn, j, prio, queuedAt, urgent, deadline, onWait)
 		switch err {
 		case nil:
@@ -619,10 +649,32 @@ func (r *Runner) launch(j *state.Job) (rc int, peak float64, oomKills int, lower
 			peak = math.Max(peak, run.MaxRSSMB())
 			res, haveRes := r.S.PopResult(j.ID) // systemd mode: written by `ramroom _exec` inside the scope
 			if haveRes {
+				if owned, ok := run.(interface{ ResetFailed(string) }); ok {
+					defer owned.ResetFailed(res.Invocation)
+				}
+				if !res.Pending {
+					code = res.RC
+				}
 				if res.PeakMB != nil && *res.PeakMB > peak {
 					peak = *res.PeakMB
 				}
 				oomKills = res.OOMKills
+			}
+			if cleaner, ok := run.(interface {
+				StopLeftovers(plat.Platform, time.Duration) (int, error)
+			}); ok {
+				defer func() {
+					if err := r.S.WriteResult(j.ID, state.Result{RC: rc, PeakMB: &peak, OOMKills: oomKills}); err != nil {
+						logx.Event("error", logx.F{"where": "write_result", "job": j.ID, "error": err.Error()})
+					}
+					n, err := cleaner.StopLeftovers(r.P, r.C.JobStopTimeout)
+					if err != nil {
+						logx.Event("error", logx.F{"where": "stop_leftovers", "job": j.ID, "error": err.Error()})
+					} else if n > 0 {
+						logx.Event("leftover_stopped", logx.F{"job": j.ID, "processes": n})
+					}
+					r.S.PopResult(j.ID)
+				}()
 			}
 			if !haveRes && j.Handle.Mode == "pgroup" && oomCounter != nil {
 				after, afterOK := oomCounter.SelfOOMKills()
@@ -636,6 +688,12 @@ func (r *Runner) launch(j *state.Job) (rc int, peak float64, oomKills int, lower
 					}
 				}
 			}
+			if j.Handle.Mode == "systemd" {
+				reply, _ := queue.Ask(r.C.SocketFile(), queue.Msg{Op: "working_set_peak", ID: j.ID})
+				if sampled, ok := reply.Data.(float64); reply.OK && ok {
+					return code, sampled, oomKills, false
+				}
+			}
 			if peak <= 0 {
 				return code, j.NeedMB, oomKills, true
 			}
@@ -645,7 +703,7 @@ func (r *Runner) launch(j *state.Job) (rc int, peak float64, oomKills int, lower
 			interrupted = true
 			run.Interrupt()
 		case <-tick.C:
-			if u := r.P.Usage(j.Handle); u.OK {
+			if u := r.P.Usage(j.Handle); u.OK && !u.WorkingSet {
 				peak = math.Max(peak, math.Max(u.CurMB, u.PeakMB))
 			}
 			if tee != nil {
