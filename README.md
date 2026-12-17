@@ -4,7 +4,9 @@
 
 ### Give your AI agents a shared queue for RAM.
 
-Heavy commands wait until there's enough free memory, then run.
+Your agents keep working together. Heavy commands wait their turn when RAM runs low.
+
+[Watch the 26-second demo](#see-it-run) · [Why I built it](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [Try the queue tests](docs/queue-checks.md)
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
@@ -87,7 +89,7 @@ old browser  3 GB  closed first if RAM runs short
 - **Cheapest things close first.** If memory still gets tight, it closes things in the order you picked. By default that's browsers an AI forgot about, then Claude sessions nobody has touched for an hour, then jobs that can pick up where they stopped, and everything else last.
 - **The agent hears about it.** When a background job finishes, gets queued or gets killed, the session that started it gets a notice, so Claude can handle it while you're away.
 - **See the queue.** Run `ramroom board` to see what is running, waiting and finished. See [0.2 settings](docs/0.2.md) for optional safeguards.
-- **Small commands never wait.** `ls`, `git status` or a quick script run straight through. Only the heavy ones go through the queue.
+- **Small commands have a fast lane.** Known small jobs can skip the queue when there is enough room to run safely.
 
 Two defaults you should know about: ramroom may close a Claude session idle for over an hour (history stays, `ramroom resume <name>` brings it back), and browsers an AI is driving. Browsers you opened yourself are never touched. Setup asks about both.
 

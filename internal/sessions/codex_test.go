@@ -23,3 +23,14 @@ func TestCodexEligibility(t *testing.T) {
 		t.Fatal("unsafe tail")
 	}
 }
+
+func TestDraftGuard(t *testing.T) {
+	for _, text := range []string{"", "› draft\n? for shortcuts", "›\nsecond line\n? for shortcuts", "›\nunknown", "›\n"} {
+		if emptyComposer([]byte(text)) {
+			t.Fatalf("accepted uncertain input %q", text)
+		}
+	}
+	if !emptyComposer([]byte(" ›  \n\n  ? for shortcuts\n")) {
+		t.Fatal("empty prompt")
+	}
+}

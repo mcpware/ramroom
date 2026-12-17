@@ -97,7 +97,7 @@ func (t *Tracker) Codex(procs []plat.Proc) []Session {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "tmux", "list-panes", "-a", "-F", "#{pane_tty} #{session_attached} #{session_activity} #{session_name}")
+	cmd := exec.CommandContext(ctx, "tmux", "list-panes", "-a", "-F", "#{pane_tty} #{session_attached} #{session_activity} #{pane_id} #{cursor_y} #{session_name}")
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {
@@ -122,10 +122,21 @@ func (t *Tracker) Codex(procs []plat.Proc) []Session {
 			continue
 		}
 		for _, line := range strings.Split(string(out), "\n") {
-			var pane, name string
-			var attached int
+			var pane, target, name string
+			var attached, row int
 			var last int64
-			if n, _ := fmt.Sscan(line, &pane, &attached, &last, &name); n != 4 || pane != tty || attached != 0 || last <= 0 || t.Now().Sub(time.Unix(last, 0)).Minutes() < max(65, t.C.SessionIdleMin, t.C.SessionTalkMin) {
+			if n, _ := fmt.Sscan(line, &pane, &attached, &last, &target, &row, &name); n != 6 || pane != tty || attached != 0 || last <= 0 || t.Now().Sub(time.Unix(last, 0)).Minutes() < max(65, t.C.SessionIdleMin, t.C.SessionTalkMin) {
+				continue
+			}
+			// Read only the visible editor tail, never log it. Repeated by
+			// CloseCodex so a draft typed since discovery also protects the pane.
+			if row < 0 || !strings.HasPrefix(target, "%") {
+				continue
+			}
+			capture := exec.CommandContext(ctx, "tmux", "capture-pane", "-p", "-t", target, "-S", fmt.Sprint(row))
+			capture.WaitDelay = 100 * time.Millisecond
+			tail, err := capture.Output()
+			if err != nil || !emptyComposer(tail) {
 				continue
 			}
 			result = append(result, Session{PID: p.PID, Start: p.Start, SessionID: id, Name: "codex-" + id[:8], Cwd: cwd, Tmux: name, MB: p.RSSMB, Status: "idle", StatusAgeMin: age, TalkAgeMin: age})
@@ -157,4 +168,21 @@ func (t *Tracker) CloseCodex(s Session) error {
 		return nil
 	}
 	return fmt.Errorf("Codex session no longer idle")
+}
+
+// Only a bare prompt and blank lines up to a recognized status footer are
+// evidence of an empty editor. Unknown layouts and placeholders are skipped.
+func emptyComposer(tail []byte) bool {
+	lines := bytes.Split(tail, []byte("\n"))
+	if len(lines) < 2 || string(bytes.TrimSpace(lines[0])) != "›" {
+		return false
+	}
+	for _, line := range lines[1:] {
+		text := string(bytes.TrimSpace(line))
+		if text == "" {
+			continue
+		}
+		return text == "? for shortcuts" || strings.HasPrefix(text, "? for shortcuts  ")
+	}
+	return false
 }

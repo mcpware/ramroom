@@ -65,6 +65,8 @@ func DefaultStopFirst() StopFirst {
 
 // File is what config.toml holds. Zero values mean "use the default".
 type File struct {
+	BackgroundCPU          float64     `toml:"background_cpu_psi"`
+	BackgroundDisk         float64     `toml:"background_free_mb"`
 	FloorMB                *float64    `toml:"floor_mb"`
 	HardMB                 *float64    `toml:"hard_mb"`
 	Slice                  string      `toml:"slice"`
@@ -100,7 +102,8 @@ type File struct {
 
 // Config is the resolved configuration every package reads.
 type Config struct {
-	floorExplicit, hardExplicit bool
+	BackgroundCPU, BackgroundDisk float64
+	floorExplicit, hardExplicit   bool
 
 	// spec-ramd §2 logic parameters (same on every platform)
 	FloorMB, HardMB        float64
@@ -494,6 +497,13 @@ func (c *Config) apply(f *File) error {
 	if err := c.HookSettings.apply(f.HookFile); err != nil {
 		return err
 	}
+	if !(f.BackgroundCPU >= 0 && f.BackgroundCPU <= 100 && f.BackgroundDisk >= 0 && !math.IsInf(f.BackgroundDisk, 0)) {
+		return fmt.Errorf("config: background_cpu_psi must be 0..100 and background_free_mb must be finite and nonnegative")
+	}
+	if runtime.GOOS != "linux" && (f.BackgroundCPU > 0 || f.BackgroundDisk > 0) {
+		return fmt.Errorf("config: background CPU and disk checks require Linux")
+	}
+	c.BackgroundCPU, c.BackgroundDisk = f.BackgroundCPU, f.BackgroundDisk
 	if f.FloorMB != nil {
 		c.floorExplicit = true
 		c.FloorMB = *f.FloorMB

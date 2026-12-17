@@ -66,7 +66,7 @@ func TestIdleCodexChecks(t *testing.T) {
 	tr := NewTracker(cfg, f)
 	t.Setenv("PATH", dir)
 	pane := func(attached int) {
-		if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(fmt.Sprintf("#!/bin/sh\necho '%s %d %d detached'\n", name, attached, old.Unix())), 0700); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = capture-pane ]; then echo '›'; echo '? for shortcuts'; exit; fi\necho '%s %d %d %%1 3 detached'\n", name, attached, old.Unix())), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,6 +78,12 @@ func TestIdleCodexChecks(t *testing.T) {
 	ss := tr.Codex(f.Proc)
 	if len(ss) != 1 || ss[0].SessionID != id {
 		t.Fatalf("no eligible session: %v", ss)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = capture-pane ]; then echo '› unsent'; exit; fi\necho '%s 0 %d %%1 3 detached'\n", name, old.Unix())), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if tr.CloseCodex(ss[0]) == nil || len(f.Actions) != 0 {
+		t.Fatal("draft appeared before close")
 	}
 	pane(1)
 	if tr.CloseCodex(ss[0]) == nil || len(f.Actions) != 0 {

@@ -28,6 +28,7 @@ func cell(v any) string {
 func Board(s Status, finished []state.HistoryRec) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Ramroom · %s UTC\n\n    Available %.0f / %.0f MiB    Swap free %.0f MiB    %s %.2f\n", time.Unix(int64(s.T), 0).UTC().Format("2006-01-02 15:04:05"), s.AvailMB, s.TotalMB, s.SwapFreeMB, s.PressName, s.Pressure)
+	fmt.Fprintf(&b, "    Held for running jobs %.0f MiB beyond current usage\n", s.BufferMB)
 	fmt.Fprintf(&b, "\n## Running (%d)\n\n    ID          Used MiB  Reserved MiB  Owner / job\n", len(s.Jobs))
 	for _, j := range s.Jobs {
 		fmt.Fprintf(&b, "    %-10s %9v %13v  %s / %s\n", cell(j["id"]), j["mb"], j["reserved_mb"], cell(j["owner"]), cell(j["label"]))

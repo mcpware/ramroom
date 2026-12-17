@@ -543,6 +543,10 @@ func (d *Daemon) queueStarved(mi plat.MemInfo) *starved {
 		return nil
 	}
 	head := qd[0]
+	// More memory cannot clear a CPU or disk wait.
+	if head.Prio == 3 && !d.adm.IsFastLane(&head) && d.adm.BackgroundWait() != "" {
+		return nil
+	}
 	q := head.QueuedAt
 	if q == 0 {
 		q = head.Created
@@ -773,6 +777,9 @@ func (d *Daemon) Tick() *Action {
 		return nil
 	}
 	danger := mi.AvailMB <= d.C.HardMB || (mi.AvailMB <= d.C.FloorMB && mi.Pressure >= d.C.PressureLimit)
+	if danger || mi.Pressure >= d.C.PressureLimit {
+		d.adm.NotePressure()
+	}
 	if danger {
 		d.streak++
 	} else {
@@ -939,6 +946,7 @@ func (d *Daemon) housekeep(mi plat.MemInfo, jobs []*state.Job) {
 
 // Status is status.json (read by `ramroom status`).
 type Status struct {
+	BufferMB   float64           `json:"buffer_mb"`
 	Strays     []plat.SliceUnit  `json:"stray_units,omitempty"`
 	T          float64           `json:"t"`
 	Platform   string            `json:"platform"`
@@ -960,6 +968,7 @@ func (d *Daemon) writeStatus(mi plat.MemInfo, jobs []*state.Job, live []sessions
 	st := Status{Strays: d.strays, T: d.nowF(), Platform: d.P.Name(), AvailMB: math.Round(mi.AvailMB), TotalMB: math.Round(mi.TotalMB),
 		LimitMB: math.Round(mi.LimitMB), SwapFreeMB: math.Round(mi.SwapFreeMB), Pressure: mi.Pressure, PressName: mi.PressureName,
 		SliceUnits: d.P.SliceUnits(d.C.Slice), Recent: d.recent, Runaway: map[string]string{}}
+	st.BufferMB = math.Round(d.S.BufferMB(jobs))
 	for _, j := range jobs {
 		cur, _ := d.S.Cur(j)
 		st.Jobs = append(st.Jobs, map[string]any{"id": j.ID, "owner": j.Owner, "label": j.Label, "need_mb": j.NeedMB,

@@ -4,7 +4,9 @@
 
 ### 幾個 AI 共用一部機，等佢哋排隊用 RAM。
 
-大 job 等到有足夠記憶體先開。
+幾個 AI 照樣一齊做嘢，唔夠 RAM 先叫大工作排隊。
+
+[睇 26 秒示範](#實際跑起嚟) · [點解整 Ramroom](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [試吓排隊測試](docs/queue-checks.md)
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
@@ -87,7 +89,7 @@ build       4 GB  排隊：「大約 06:31 輪到你」
 - **先熄最唔緊要嘅。**真係唔夠位，就照你嘅次序：AI 唔記得熄嘅 browser、成個鐘冇人理嘅 Claude session、識得接住做嘅 job，最後先到其他。
 - **AI 會收到通知。**背景 job 完咗、排緊隊、俾人殺咗，開佢嗰個 session 都會收到通知，你唔喺度 Claude 都可以處理。
 - **睇隊列。** 用 `ramroom board` 睇邊個行緊、等緊同已經完咗。其他保護措施見 [0.2 設定](docs/0.2.md)。
-- **細嘢唔使等。**`ls`、`git status`、細 script 直接行，只有大 job 先排隊。
+- **細工作有快線。** 已知用量細嘅工作，夠位就可以行先。
 
 有兩樣預設要你知：成個鐘冇人理嘅 Claude session，ramroom 可能會熄咗佢（對話保留，`ramroom resume <名>` 救返）；AI 開嘅 browser 都可能會熄。你自己開嘅 browser 佢唔會掂。裝嗰陣兩樣都會問你。
 

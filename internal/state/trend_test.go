@@ -42,3 +42,41 @@ func TestTrendAndOverReserved(t *testing.T) {
 		t.Fatalf("using more than reserved is negative: %v", got)
 	}
 }
+
+func TestStableOverestimate(t *testing.T) {
+	e := testkit.New(t)
+	j := e.Running("stable", 8192, 2048, 2048, 3*time.Minute, nil)
+	jobs := []*state.Job{j}
+	now := float64(e.Now.UnixNano()) / 1e9
+	rec := &state.UsageRecord{T: now, Since: now - 120, Lifetime: 2048}
+	e.S.Usage = func(string) (*state.UsageRecord, bool) { return rec, true }
+	check := func(want float64) {
+		t.Helper()
+		if got := e.S.BufferMB(jobs); got != want {
+			t.Fatalf("buffer %.0f, want %.0f", got, want)
+		}
+	}
+	for sec := 0; sec <= 120; sec += 10 {
+		rec.Samples = append([][2]float64{{now - float64(sec), 2048}}, rec.Samples...)
+		switch sec {
+		case 60:
+			check(6144)
+		case 90:
+			check(3584)
+		case 120:
+			check(1024)
+		}
+	}
+	if e.S.ReservedMB(j) != 8192 {
+		t.Fatal("emergency reference changed")
+	}
+	e.SetUsage(j, 3072, 3072)
+	check(5120)
+	e.SetUsage(j, 2048, 3072)
+	check(2560)
+	e.Now = e.Now.Add(20 * time.Second)
+	check(6144)
+	e.Now = e.Now.Add(-20 * time.Second)
+	rec.Samples = append(rec.Samples[:6], rec.Samples[8:]...)
+	check(6144)
+}

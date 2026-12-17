@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/shlex"
@@ -231,10 +232,12 @@ func UnitName(j *state.Job) string {
 
 // Admitter decides admission. Caller holds the admission lock.
 type Admitter struct {
-	C      *config.Config
-	P      plat.Platform
-	S      *state.Store
-	logged map[string]bool // logOnce
+	C          *config.Config
+	P          plat.Platform
+	S          *state.Store
+	pressureAt atomic.Int64    // daemon tick and queue run concurrently
+	lastStart  time.Time       // guarded by queue admission lock
+	logged     map[string]bool // logOnce
 }
 
 // IsFastLane: spec-ramd §3.4c. Only a known need counts, so a never-seen
@@ -329,6 +332,18 @@ func (a *Admitter) TryAdmitFast(j *state.Job) string {
 	return ""
 }
 
+// NotePressure starts a short recovery window after the last high reading.
+func (a *Admitter) NotePressure() { a.pressureAt.Store(a.S.Now().UnixNano()) }
+
+func (a *Admitter) recovering() bool {
+	stamp := a.pressureAt.Load()
+	if stamp == 0 {
+		return false
+	}
+	age := a.S.Now().Sub(time.Unix(0, stamp))
+	return age >= 0 && age < 10*time.Second && (age < 3*time.Second || a.S.Now().Sub(a.lastStart) < 3*time.Second)
+}
+
 // TryAdmit returns "" if j may start now, else why it must wait (spec-ramd §3.5).
 func (a *Admitter) TryAdmit(j *state.Job) string {
 	if a.IsFastLane(j) {
@@ -338,12 +353,15 @@ func (a *Admitter) TryAdmit(j *state.Job) string {
 	if err != nil {
 		return msg.T("讀唔到 RAM：", "cannot read memory: ") + err.Error()
 	}
+	if mi.Pressure >= a.C.PressureLimit || mi.AvailMB <= mi.hard {
+		a.NotePressure()
+	}
 	dailyLane := j.Daily && j.NeedMB <= a.C.DailyLaneMaxMB
 	unspent, buffer := 0.0, 0.0
+	holder := ""
 	if !dailyLane { // §3 4d: daily work is judged on real free room
 		running := a.S.RunningJobs()
-		unspent = a.S.UnspentMB(running)
-		buffer = a.S.BufferMB(running) // spec-ramd-go §16.13 item 1: one shared buffer, not the sum
+		unspent, buffer, holder = a.S.Charges(running)
 	}
 	headroom := mi.AvailMB - buffer - j.NeedMB
 	if headroom < mi.floor {
@@ -360,6 +378,9 @@ func (a *Admitter) TryAdmit(j *state.Job) string {
 	if a.S.Emergency() {
 		return msg.T("ramroom daemon 正喺度停嘢（危險狀態）", "the ramroom daemon is stopping things (memory is in danger)")
 	}
+	if a.recovering() {
+		return msg.T("記憶體壓力啱啱回落，等幾秒再開工", "memory pressure just eased, spacing out starts")
+	}
 	// spec-ramd-go §16.13 item 2: the old rule (the sum of every unspent
 	// reservation) would have refused it, the shared buffer admits it
 	j.Pooled = mi.AvailMB-unspent-j.NeedMB < mi.floor || (haveSlice && sliceRoom-unspent-j.NeedMB < 0)
@@ -370,7 +391,7 @@ func (a *Admitter) TryAdmit(j *state.Job) string {
 	if j.Pooled {
 		logx.Event("pooled", logx.F{"job": j.ID, "label": j.Label, "need_mb": j.NeedMB, "avail_mb": math.Round(mi.AvailMB),
 			"buffer_mb": math.Round(buffer), "unspent_sum_mb": math.Round(unspent), "floor_mb": mi.floor,
-			"buffer_job": a.S.BufferHolder(a.S.RunningJobs())})
+			"buffer_job": holder})
 	}
 	return ""
 }
@@ -419,6 +440,11 @@ func (a *Admitter) HeadInfeasible(j *state.Job) bool {
 }
 
 func (a *Admitter) Decide(j *state.Job, prio, pos int, aheadPrios []int, head *state.Job) string {
+	if prio == 3 && !a.IsFastLane(j) {
+		if reason := a.BackgroundWait(); reason != "" {
+			return reason
+		}
+	}
 	if reason := a.siblingWait(j); reason != "" {
 		return reason
 	}
@@ -953,5 +979,11 @@ func (a *Admitter) Admitted(j *state.Job) error {
 	if j.Lane == "daily" {
 		logx.Event("daily_lane", logx.F{"job": j.ID, "label": j.Label, "need_mb": j.NeedMB})
 	}
-	return a.S.RegisterRunning(j)
+	if err := a.S.RegisterRunning(j); err != nil {
+		return err
+	}
+	if !a.IsFastLane(j) {
+		a.lastStart = a.S.Now()
+	}
+	return nil
 }

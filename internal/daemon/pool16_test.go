@@ -116,7 +116,8 @@ func TestPool16AcceptanceAIReserveLetsQueueIn(t *testing.T) {
 	b := e.Running("B", 3072, 1024, 1024, time.Minute, nil)
 	d := newD(e)
 	d.UseMemoryUsage()
-	sampleFor(e, d, 200, func(i int) { e.SetUsage(b, 1024+float64(i)*20, 1024+float64(i)*20) }) // B keeps growing
+	// Exercise manual release before automatic relief starts.
+	sampleFor(e, d, 60, func(i int) { e.SetUsage(b, 1024+float64(i)*20, 1024+float64(i)*20) }) // B keeps growing
 	e.F.Mem.AvailMB = 8192
 	w := &state.Job{ID: "W", Label: "waiting", Owner: "claude-w", NeedMB: 2048, NeedKnown: true, NeedSource: "declared"}
 	if admitThroughQueue(t, e, d, w, 0) {
@@ -130,7 +131,7 @@ func TestPool16AcceptanceAIReserveLetsQueueIn(t *testing.T) {
 	if r := d.reserve("A", "1536M", by); r.OK || !strings.Contains(r.Text, "--why") {
 		t.Fatalf("an AI lowering another session's job without a reason is refused: %+v", r)
 	}
-	by.Why = "flat at 1.0G for 3 min; my job needs 2G"
+	by.Why = "flat at 1.0G for 1 min; my job needs 2G"
 	if r := d.reserve("A", "1536M", by); !r.OK {
 		t.Fatalf("refused: %+v", r)
 	}
@@ -219,5 +220,21 @@ func TestPool16TableRowsAndStatus(t *testing.T) {
 	}
 	if v := d.view(e.S.RunningJobs()[0]); v.Trend == "" {
 		t.Fatalf("view %+v", v)
+	}
+}
+
+// On the original three-minute trace the queue now clears without an agent
+// manually changing another session's reservation.
+func TestStableJobReleasesQueue(t *testing.T) {
+	e := testkit.New(t)
+	e.Running("A", 4096, 1024, 1024, time.Minute, nil)
+	b := e.Running("B", 3072, 1024, 1024, time.Minute, nil)
+	d := newD(e)
+	d.UseMemoryUsage()
+	sampleFor(e, d, 200, func(i int) { m := 1024 + float64(i)*20; e.SetUsage(b, m, m) })
+	e.F.Mem.AvailMB = 8192
+	w := &state.Job{ID: "W", Label: "waiting", Owner: "agent", NeedMB: 2048, NeedKnown: true, NeedSource: "declared"}
+	if !admitThroughQueue(t, e, d, w, 0) || !w.Pooled {
+		t.Fatal("stable overestimate should release the waiting job")
 	}
 }

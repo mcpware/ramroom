@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -168,7 +169,7 @@ func TestQueueStarved(t *testing.T) {
 		pid := e.AddProc("ramroom", nil, 1, 1)
 		d := newD(e)
 		qa := float64(e.Now.Add(-40 * time.Minute).Unix())
-		d.Q.Add(&queue.Entry{Job: &state.Job{ID: "head", Label: "big", NeedMB: headNeed, ClientPID: pid, ClientStart: uint64(pid),
+		d.Q.Add(&queue.Entry{Job: &state.Job{ID: "head", Label: "big", Prio: 3, NeedMB: headNeed, ClientPID: pid, ClientStart: uint64(pid),
 			Created: qa, QueuedAt: qa}, Prio: 3, QueuedAt: qa})
 		return e, d
 	}
@@ -176,6 +177,17 @@ func TestQueueStarved(t *testing.T) {
 		e, d := setup(t, 60, 60, 2000)
 		room := 1500.0
 		e.F.SliceRoom = &room
+		d.Tick()
+		if e.F.Did("stopunit agent-chrome.service") {
+			t.Fatal(e.F.Actions)
+		}
+	})
+	t.Run("disk wait never reclaims a browser", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("Linux background guard")
+		}
+		e, d := setup(t, 60, 60, 2000)
+		e.C.BackgroundDisk = 1e15
 		d.Tick()
 		if e.F.Did("stopunit agent-chrome.service") {
 			t.Fatal(e.F.Actions)

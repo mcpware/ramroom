@@ -443,47 +443,87 @@ func (s *Store) DecayTargetMB(j *Job) float64 {
 	return math.Max(s.C.DecayFactor*s.RecentPeakMB(j), s.C.DecayMinMB)
 }
 
-// UnspentMB: Σ max(0, reservation − current) over running jobs (spec-ramd
-// §3.5). --checkpoint --restart jobs reserve nothing beyond current usage (§3.5b).
-func (s *Store) UnspentMB(jobs []*Job) float64 {
-	total := 0.0
+// During launch several clients can see the same free RAM before their
+// processes allocate it. Charge each outstanding request during this window,
+// including resumable jobs. Never release an unobserved start on time alone.
+func (s *Store) launching(j *Job, u plat.Usage) bool {
+	return j.AdmittedAt > 0 && (s.now()-j.AdmittedAt < 30 || !u.OK || u.CurMB <= 0)
+}
+
+// admissionMB discounts overestimates for scheduling only. Keep the original
+// reservation for runaway detection and emergency ordering. Require a minute
+// of continuous, fresh, nearly level bucket peaks before easing the charge
+// down over the next minute. A new rise removes the discount immediately.
+func (s *Store) admissionMB(j *Job, u plat.Usage, need float64) float64 {
+	now := s.now()
+	if !u.OK || u.CurMB <= 0 || j.AdmittedAt <= 0 || now-j.AdmittedAt <= 60 || s.judged(j) {
+		return need
+	}
+	rec, ok := s.usageRecord(j.ID)
+	if !ok || len(rec.Samples) < 7 {
+		return need
+	}
+	last := rec.Samples[len(rec.Samples)-1][0]
+	if last > now || now-last > 15 {
+		return need
+	}
+	low, high, oldest := u.CurMB, u.CurMB, last
+	count := 0
+	for i := len(rec.Samples) - 1; i >= 0; i-- {
+		ts, v := rec.Samples[i][0], rec.Samples[i][1]
+		if ts < j.AdmittedAt || ts > oldest || oldest-ts > 15 || v <= 0 {
+			break
+		}
+		if math.Max(high, v)-math.Min(low, v) >= trendRiseMB {
+			break
+		}
+		low, high = math.Min(low, v), math.Max(high, v)
+		oldest = ts
+		count++
+		if last-oldest >= 120 {
+			break
+		}
+	}
+	if count < 7 || last-oldest <= 60 {
+		return need
+	}
+	peak := math.Max(rec.Lifetime, math.Max(u.PeakMB, high))
+	target := math.Max(s.C.DecayMinMB, peak*s.C.DecayFactor)
+	return need - math.Max(0, need-target)*math.Min(1, (last-oldest-60)/60)
+}
+
+// Charges returns the conservative sum, admission buffer and largest
+// established contributor from a single pass over the running jobs.
+func (s *Store) Charges(jobs []*Job) (sum, buffer float64, holder string) {
+	shared := 0.0
 	for _, j := range jobs {
-		if s.C.ReleaseRestartable && j.Checkpoint && j.Restart {
+		u := s.MeasuredUsage(j)
+		launch := s.launching(j, u)
+		if !launch && s.C.ReleaseRestartable && j.Checkpoint && j.Restart {
 			continue
 		}
-		cur, _ := s.Cur(j)
-		total += math.Max(0, s.ReservedMB(j)-cur)
-	}
-	return total
-}
-
-// BufferMB is the shared buffer (spec-ramd-go §16.13 item 1): the largest
-// single unspent reservation, max(0, reservation − current), among running
-// jobs; --checkpoint --restart jobs are left out as in UnspentMB.
-func (s *Store) BufferMB(jobs []*Job) float64 {
-	m, _ := s.bufferOf(jobs)
-	return m
-}
-
-func (s *Store) bufferOf(jobs []*Job) (float64, string) {
-	m, id := 0.0, ""
-	for _, j := range jobs {
-		if s.C.ReleaseRestartable && j.Checkpoint && j.Restart {
+		cur := u.CurMB
+		if !u.OK {
+			cur = 0
+		}
+		need := s.ReservedMB(j)
+		raw := math.Max(0, need-cur)
+		sum += raw
+		if launch {
+			buffer += raw
 			continue
 		}
-		cur, _ := s.Cur(j)
-		if u := math.Max(0, s.ReservedMB(j)-cur); u > m {
-			m, id = u, j.ID
+		charge := math.Max(0, s.admissionMB(j, u, need)-cur)
+		if charge > shared {
+			shared, holder = charge, j.ID
 		}
 	}
-	return m, id
+	return sum, buffer + shared, holder
 }
 
-// BufferHolder is the job whose unspent reservation is the shared buffer ("" = none).
-func (s *Store) BufferHolder(jobs []*Job) string {
-	_, id := s.bufferOf(jobs)
-	return id
-}
+func (s *Store) UnspentMB(jobs []*Job) float64   { total, _, _ := s.Charges(jobs); return total }
+func (s *Store) BufferMB(jobs []*Job) float64    { _, b, _ := s.Charges(jobs); return b }
+func (s *Store) BufferHolder(jobs []*Job) string { _, _, id := s.Charges(jobs); return id }
 
 // TrendWindow: how far back "flat or rising" looks (spec-ramd-go §16.13 item 3).
 const TrendWindow = 180.0
