@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Does queuing AI jobs slow them down? | Ramroom benchmark</title>
+<meta name="description" content="Four data jobs, a 6 GiB Linux memory limit and ten paired tests. Compare memory pressure and completion times with and without Ramroom.">
+<link rel="canonical" href="https://mcpware.github.io/ramroom/benchmark/">
+<link rel="stylesheet" href="../site.css">
+<meta property="og:title" content="Does queuing AI jobs slow them down?">
+<meta property="og:url" content="https://mcpware.github.io/ramroom/benchmark/">
+<meta property="og:image" content="https://mcpware.github.io/ramroom/img/cover.jpg">
+<meta property="og:type" content="article">
+<style>
+article{max-width:810px;margin:64px auto}
+article h1{font-size:clamp(42px,6vw,76px)}
+article h2{margin-top:2em;font-size:34px}
+article .intro{max-width:100%}
+table{width:100%;border-collapse:collapse;margin:30px 0;font-size:16px;font-variant-numeric:tabular-nums}
+td,th{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line)}
+td{width:42%;background:linear-gradient(to right,var(--bar) var(--w),transparent var(--w)) no-repeat left center/65% 50%}
+td:nth-child(2){--bar:#e9b092}td:nth-child(3){--bar:#a3d7c6}
+th:first-child{text-align:left}
+@media(max-width:540px){td{background-size:45% 40%}}
+</style></head>
+<body>
+<header><a class="brand" href="../"><span aria-hidden="true">R</span>Ramroom</a><a href="https://github.com/mcpware/ramroom/tree/v0.3.0/evidence">Raw results ↗</a></header>
+<main><article>
+<p class="topic">Linux benchmark · 28 November 2026 · Build 0ebfb76</p>
+<h1>Does queuing AI jobs slow them down?</h1>
+<p class="intro">Sometimes. We ran four data jobs together on one laptop. With Ramroom, the jobs spent less time under memory pressure in eight of ten pairs. They finished faster in four.</p>
+<p>The median change across pairs was <strong>3.30 seconds less</strong> under pressure and <strong>1.12 seconds longer</strong> for the average job to finish, including waiting. All 80 jobs completed correctly. Neither group had an out-of-memory kill, so these tests cannot tell us how often the queue prevents a crash.</p>
+<h2>How long was memory under pressure?</h2>
+<p>Each row compares the same four jobs launched directly and through the queue. Shorter bars mean fewer seconds above the pressure threshold. The first two pairs went against the queue.</p>
+<table><thead><tr><th>Pair</th><th>Direct (s)</th><th>Queued (s)</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td style="--w:54.47%">8.17</td><td style="--w:98.40%">14.76</td></tr>
+<tr><th scope="row">2</th><td style="--w:24.60%">3.69</td><td style="--w:53.53%">8.03</td></tr>
+<tr><th scope="row">3</th><td style="--w:22.33%">3.35</td><td style="--w:0.00%">0.00</td></tr>
+<tr><th scope="row">4</th><td style="--w:23.27%">3.49</td><td style="--w:0.00%">0.00</td></tr>
+<tr><th scope="row">5</th><td style="--w:24.67%">3.70</td><td style="--w:0.00%">0.00</td></tr>
+<tr><th scope="row">6</th><td style="--w:40.73%">6.11</td><td style="--w:0.00%">0.00</td></tr>
+<tr><th scope="row">7</th><td style="--w:30.53%">4.58</td><td style="--w:0.00%">0.00</td></tr>
+<tr><th scope="row">8</th><td style="--w:20.73%">3.11</td><td style="--w:0.00%">0.00</td></tr>
+<tr><th scope="row">9</th><td style="--w:21.60%">3.24</td><td style="--w:0.00%">0.00</td></tr>
+<tr><th scope="row">10</th><td style="--w:21.67%">3.25</td><td style="--w:0.00%">0.00</td></tr>
+</tbody></table>
+<h2>What was measured?</h2>
+<p>Four Python workers each calculated the median of a generated 1,280 MiB array. The group had a 6 GiB hard limit, a 5,120 MiB soft limit and no swap. Each queued worker requested 2 GiB. We alternated which group ran first.</p>
+<p>We counted seconds when the Linux memory pressure reading in that group reached 10 or more (PSI some avg10). It averages ten seconds, longer than some runs. The 95% bootstrap interval for the paired reduction spans −0.55 to 4.14 seconds, so the direction remains uncertain.</p>
+<p>An earlier direct run with a 4,800 MiB soft limit timed out after 300 seconds. We retained the record, raised the soft limit and restarted the comparison. These results describe an earlier build on one machine. For the current queue rules see the <a href="https://github.com/mcpware/ramroom/blob/v0.3.0/docs/queue-checks.md">0.3.0 simulation</a>.</p>
+<h2>Check the numbers</h2>
+<p>From the repository with the <a href="https://github.com/mcpware/ramroom/tree/v0.3.0/evidence#setup-and-reproduction">analysis dependencies</a> installed, run this to read the saved measurements.</p>
+<pre><code>python3 evidence/analyse.py</code></pre>
+<p><a href="https://github.com/mcpware/ramroom/tree/v0.3.0/evidence/records">All attempts</a> · <a href="https://github.com/mcpware/ramroom/blob/v0.3.0/evidence/analyse.py">Analysis code</a> · <a href="../">How Ramroom works</a></p>
+</article></main></body></html>

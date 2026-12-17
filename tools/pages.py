@@ -86,10 +86,11 @@ ramroom run -- python3 analysis.py</code></pre>
 <h3>{q1}</h3><p>{a1}</p><a href="{GH}/blob/main/docs/queue-checks.md">{tests} ↗</a>
 <h3>{q2}</h3><p>{a2}</p><a href="{GH}/blob/main/docs/similar-tools{suffix}.md">{compare} ↗</a></div></section>
 </main>
-<footer><a href="{GH}">{source} ↗</a><a href="{GH}/blob/main/LICENSE">{license_text}</a><span>MCPware · Ramroom</span></footer>
+<footer><a href="{local}benchmark/" lang="en">Benchmark ↗</a><a href="{GH}">{source} ↗</a><a href="{GH}/blob/main/LICENSE">{license_text}</a><span>MCPware · Ramroom</span></footer>
 </body></html>
 '''
     (folder / "index.html").write_text(html)
 
 urls = "".join(f"  <url><loc>{url(k)}</loc></url>\n" for k in pages)
+urls += f"  <url><loc>{BASE}benchmark/</loc></url>\n"
 (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '</urlset>\n')

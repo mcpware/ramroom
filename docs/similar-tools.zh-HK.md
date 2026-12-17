@@ -6,6 +6,12 @@
 
 以下係功能比較，未做同機速度測試。之前表格保留 11 月版本嘅資料。
 
+## 點樣揀適合自己嘅工具？
+
+- [Ramroom](https://github.com/mcpware/ramroom) Claude Code 同 Codex 共用一條隊，參考過往用量，亦可以按設定回收閒置對話。
+- [Claude Load](https://github.com/Gerrux/claude-load) 逐個 Claude Code 對話顯示 CPU 同 RAM 用量，另有 runq 排隊。
+- [Hibernaut](https://github.com/abdulhaseeb7603/hibernaut) 集中處理閒置 Claude Code 對話，會檢查可能未送出嘅文字。
+- [Membrake](https://github.com/DivMode/membrake) 喺 macOS 為大工作排隊，按實際用量調低預留。
 - [Robosled](https://github.com/robosled/robosled) （前稱 coreslot）支援 Linux、WSL2 同 macOS，會停低可重跑嘅工作。
 - [Hostslot](https://github.com/ryusenkei-inc/hostslot) 兼顧 CPU 同每個 worktree 嘅連接埠。
 - [agent-queue](https://github.com/creatorofuniverses/agent-queue) 喺 Linux 分配 CPU 同記憶體額度。

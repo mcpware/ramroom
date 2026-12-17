@@ -1,5 +1,5 @@
 class Ramroom < Formula
-  desc "Queue jobs until the machine has enough memory"
+  desc "Queue memory-intensive jobs from Claude Code and Codex"
   homepage "https://github.com/mcpware/ramroom"
   version "@VERSION@"
   license "MIT"

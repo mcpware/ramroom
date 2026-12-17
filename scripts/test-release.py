@@ -32,6 +32,7 @@ class ReleaseTest(unittest.TestCase):
             raw = dict(line.split()[::-1] for line in (plugin / "SHA256SUMS").read_text().splitlines())
             self.assertEqual(raw, {k:v for k,v in checks.items() if not k.endswith((".zip", ".tar.gz"))})
             formula = (dist / "ramroom.rb").read_text()
+            self.assertEqual((root / "Formula/ramroom.rb").read_text(), formula)
             installer = next((root / "packaging/winget").glob("*.installer.yaml")).read_text()
             for name, digest in checks.items():
                 if name.endswith(".zip"):

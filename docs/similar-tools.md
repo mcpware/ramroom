@@ -6,6 +6,12 @@
 
 These are documented features. The historical comparison below covers November versions. There is no head-to-head speed test here.
 
+## Which tool fits my workload?
+
+- [Ramroom](https://github.com/mcpware/ramroom) shares a queue across Claude Code and Codex, learns from earlier commands and offers idle session cleanup.
+- [Claude Load](https://github.com/Gerrux/claude-load) shows CPU and RAM by Claude Code session and includes the runq scheduler.
+- [Hibernaut](https://github.com/abdulhaseeb7603/hibernaut) focuses on sleeping and waking idle Claude Code sessions and checks for possible drafts.
+- [Membrake](https://github.com/DivMode/membrake) queues heavy commands on macOS and adjusts reservations as measured use settles.
 - [Robosled](https://github.com/robosled/robosled) (formerly coreslot) supports Linux, WSL2 and macOS and can restart jobs marked restartable.
 - [Hostslot](https://github.com/ryusenkei-inc/hostslot) also schedules CPU slots and assigns a development server port to each worktree.
 - [agent-queue](https://github.com/creatorofuniverses/agent-queue) offers CPU and memory budgets for Linux jobs.

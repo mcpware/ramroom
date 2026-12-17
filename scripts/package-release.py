@@ -75,6 +75,8 @@ def package(version, stage):
     (stage / "SHA256SUMS").write_text(sums(hashes))
     (stage / "ramroom.rb").write_text(formula(version, hashes))
     metadata = winget(version, hashes)
+    Path("Formula").mkdir(exist_ok=True)
+    metadata[Path("Formula/ramroom.rb")] = (stage / "ramroom.rb").read_text()
     metadata[PLUGIN / "VERSION"] = version + "\n"
     metadata[PLUGIN / "SHA256SUMS"] = sums(raw)
     for path in stage.iterdir():

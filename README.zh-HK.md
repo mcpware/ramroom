@@ -1,8 +1,10 @@
 <div align="center">
 
-# ramroom
+# Ramroom
 
-### 幾個 AI 共用一部機，等佢哋排隊用 RAM。
+[English](https://mcpware.github.io/ramroom/) · [廣東話](https://mcpware.github.io/ramroom/zh-hk/) · [简体中文](https://mcpware.github.io/ramroom/zh-hans/) · [日本語](https://mcpware.github.io/ramroom/ja/) · [Deutsch](https://mcpware.github.io/ramroom/de/) · [Español](https://mcpware.github.io/ramroom/es/) · [Français](https://mcpware.github.io/ramroom/fr/) · [Português](https://mcpware.github.io/ramroom/pt/) · [Русский](https://mcpware.github.io/ramroom/ru/)
+
+### Claude Code 同 Codex 共用一部機，點樣避免爆 RAM？
 
 幾個 AI 照樣一齊做嘢，唔夠 RAM 先叫大工作排隊。
 
@@ -39,6 +41,14 @@ ramroom setup --defaults
 
 Codex 同一般 terminal 一樣可以排隊同熄嘢，只係通知唔會直接送入 session；`ramroom status` 會列出過去 24 個鐘嘅通知。`ramroom setup` 會印出要加入 `~/.codex/hooks.json` 嘅 hook。
 </details>
+
+用 Homebrew 安裝（macOS 同 Linux）
+
+```sh
+brew tap mcpware/ramroom https://github.com/mcpware/ramroom
+brew install mcpware/ramroom/ramroom
+ramroom setup
+```
 
 ## 點解我整呢個
 
@@ -101,6 +111,8 @@ build       4 GB  排隊：「大約 06:31 輪到你」
 
 ## 實際跑起嚟
 
+一個 AI 做緊回測，另一個想訓練模型。Ramroom 會等回測完咗先開訓練。示範固定咗可用 RAM，方便重現同一個情況。
+
 ![另一個 session 嘅 7 GB 回測行緊，訓練 job 排隊，收到預計幾時輪到，之後自己開始](docs/demo.gif)
 
 <sub>模擬示範：用測試設定將可用 RAM 固定喺 13 GB，等每次排隊情況都一樣；指令、訊息同等待都係真嘅 ramroom。</sub>
@@ -134,7 +146,7 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 </tr>
 </table>
 
-舊版（Python）喺我部手提（30 GB RAM，Linux）行咗 11 日，2026 年 11 月 16 至 27 日，同一時間有好多個 Claude Code 同 Codex 跑數據 job：
+舊版（Python）喺我部手提（30 GB RAM，Linux）記錄咗 12 個日曆日，2026 年 11 月 16 至 27 日，同一時間有好多個 Claude Code 同 Codex 跑數據 job：
 
 | | |
 |---|---|
@@ -159,6 +171,22 @@ ramroom（當時叫 ramd）11 月 16 號開始喺我部手提行。kernel log �
 
 ## 常見問題
 
+### 排隊會唔會做慢咗？
+
+2026 年 11 月 28 日用舊版 `0ebfb76` 喺 Linux 做咗十組配對測試，每組四份數據分析，共用 6 GiB 上限。排隊後有八組記憶體壓力時間較短，四組平均完成時間較快。兩邊都冇發生記憶體耗盡殺程序，未能由呢個測試推斷可以避免幾多次死機。見[比較圖](https://mcpware.github.io/ramroom/benchmark/)同[原始紀錄](evidence/)。
+
+### 點解幾個 AI 都話夠 RAM，一齊開工又會卡死？
+
+兩份分析可以同時見到仲有 10 GiB，各自打算用 6 GiB。Ramroom 喺每份工作獲批嗰刻就預留位置，等下一個 AI 知道有幾多 RAM 已經畀人訂咗。[重做呢個測試](docs/queue-checks.md)
+
+### AI 預多咗，會唔會阻住其他人？
+
+Ramroom 參考同類指令過去嘅用量。工作報 8 GiB，連續兩分鐘穩定用 2 GiB，排隊時計嘅用量可以降到 3 GiB。輸入 `ramroom board` 可以睇全機額外預留咗幾多。
+
+### 無經 Ramroom 開嘅程式都要排隊？
+
+一般只會排經 `ramroom run` 提交嘅工作。Claude Code 可以選擇啟用 `auto_queue`，幫部分已知食 RAM 嘅指令排隊。正常用電腦唔需要每次都經 Ramroom。
+
 ### 同時開幾個 Claude Code session，點樣唔俾佢哋搞冧部機？
 
 裝插件，等 Claude 經 `ramroom run` 行大指令。咁啲 job 就會等位，唔會一齊湧入去；如果記憶體都係就快唔夠，ramroom 會喺 kernel 出手之前，照你揀嘅次序騰位。
@@ -181,9 +209,9 @@ ramroom（當時叫 ramd）11 月 16 號開始喺我部手提行。kernel log �
 
 ## 現況
 
-0.2.0 係早期版本。Linux 跑過整合測試，macOS 同 Windows 已交叉編譯，未喺實機測試今版。
+最新版本 [0.3.0](https://github.com/mcpware/ramroom/releases/latest)。Linux 已通過單元測試同並行讀寫檢查。macOS 同 Windows 已交叉編譯，今版未喺兩個系統實機驗證。
 
-由 [PokeClaw](https://github.com/agents-io/PokeClaw)（1,180★）、[Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer)（395★）嘅作者做嘅。
+由 [PokeClaw](https://github.com/agents-io/PokeClaw)、[Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer)嘅作者做嘅。
 
 插圖用 Google Gemini 畫。
 

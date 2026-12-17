@@ -1,8 +1,10 @@
 <div align="center">
 
-# ramroom
+# Ramroom
 
-### Give your AI agents a shared queue for RAM.
+[English](https://mcpware.github.io/ramroom/) · [廣東話](https://mcpware.github.io/ramroom/zh-hk/) · [简体中文](https://mcpware.github.io/ramroom/zh-hans/) · [日本語](https://mcpware.github.io/ramroom/ja/) · [Deutsch](https://mcpware.github.io/ramroom/de/) · [Español](https://mcpware.github.io/ramroom/es/) · [Français](https://mcpware.github.io/ramroom/fr/) · [Português](https://mcpware.github.io/ramroom/pt/) · [Русский](https://mcpware.github.io/ramroom/ru/)
+
+### A shared RAM queue for Claude Code and Codex
 
 Your agents keep working together. Heavy commands wait their turn when RAM runs low.
 
@@ -39,6 +41,14 @@ ramroom setup --defaults
 
 Codex and plain terminals queue and stop jobs the same way. They don't get notices pushed into the session; `ramroom status` lists the last 24 hours of them. `ramroom setup` prints the hook to add to `~/.codex/hooks.json`.
 </details>
+
+Install with Homebrew on macOS or Linux
+
+```sh
+brew tap mcpware/ramroom https://github.com/mcpware/ramroom
+brew install mcpware/ramroom/ramroom
+ramroom setup
+```
 
 ## Why I made this
 
@@ -101,6 +111,8 @@ Two defaults you should know about: ramroom may close a Claude session idle for 
 
 ## See it run
 
+One agent is running a backtest. Another wants to train a model. The training command waits until the backtest finishes, then starts automatically. The demo uses simulated free memory.
+
 ![A training job waits while another session's 7 GB backtest runs, is told when its turn comes, then starts by itself](docs/demo.gif)
 
 <sub>Simulated demo: free RAM is pinned at 13 GB by a test setting so the queue looks the same every time. The commands, messages and waiting are real ramroom.</sub>
@@ -159,6 +171,22 @@ Two caveats. A full freeze doesn't always leave a log line, because the machine 
 
 ## FAQ
 
+### Does queuing slow down parallel jobs?
+
+On 28 November 2026 we tested an earlier build (`0ebfb76`) with four data jobs sharing a 6 GiB limit on Linux. In ten paired tests the queue spent less time under memory pressure in eight pairs and finished faster on average in four. Neither group had an out-of-memory kill. See the [benchmark chart and limitations](https://mcpware.github.io/ramroom/benchmark/) and [raw measurements](evidence/).
+
+### Why does my laptop freeze if each AI agent checks free RAM?
+
+Two agents can each see 10 GiB free before either starts a 6 GiB analysis. Ramroom counts a new job as soon as it gets a place. The next agent sees how much memory has already been promised. [Reproduce the three-job test](docs/queue-checks.md).
+
+### What if an agent overestimates how much RAM a job needs?
+
+Ramroom learns from past runs. If a job requests 8 GiB and stays at 2 GiB for two minutes, the queue can count 3 GiB. Run `ramroom board` to see the extra memory held for running jobs.
+
+### Does every command on my computer join the queue?
+
+Commands submitted through `ramroom run` join the queue. Claude Code can also use the optional `auto_queue` hook for commands known to use substantial memory. Other programs can still start outside the queue.
+
 ### How do I stop parallel Claude Code sessions from crashing my machine?
 
 Install the plugin and let Claude run heavy commands through `ramroom run`. Jobs then wait for room instead of piling up, and if memory still runs low ramroom frees it in the order you picked before the kernel steps in.
@@ -181,9 +209,9 @@ Any command can queue. Linux users can opt into [idle Codex recovery](docs/0.2.m
 
 ## Status
 
-0.2.0 is an early release. Linux integration tests ran on the release source. macOS and Windows binaries were cross-compiled, without a native runtime test for this version.
+[Version 0.3.0](https://github.com/mcpware/ramroom/releases/latest) passed the Go unit suite and targeted race checks on Linux. The macOS and Windows binaries were cross-compiled. Native runtime testing on those platforms is still pending.
 
-By the authors of [PokeClaw](https://github.com/agents-io/PokeClaw) (1,180★) and [Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer) (395★).
+By the authors of [PokeClaw](https://github.com/agents-io/PokeClaw) and [Cross-Code Organizer](https://github.com/mcpware/cross-code-organizer).
 
 Illustrations made with Google Gemini.
 
