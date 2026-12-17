@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ramroom · Gestion de la RAM pour Claude Code et Codex</title>
+<meta name="description" content="Ramroom aide Claude Code et Codex à partager la mémoire vive. Les agents continuent à travailler en parallèle. Les tâches lourdes attendent si la RAM vient à manquer.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://mcpware.github.io/ramroom/fr/">
+<link rel="alternate" hreflang="en" href="https://mcpware.github.io/ramroom/">
+<link rel="alternate" hreflang="zh-HK" href="https://mcpware.github.io/ramroom/zh-hk/">
+<link rel="alternate" hreflang="zh-Hans" href="https://mcpware.github.io/ramroom/zh-hans/">
+<link rel="alternate" hreflang="ja" href="https://mcpware.github.io/ramroom/ja/">
+<link rel="alternate" hreflang="fr" href="https://mcpware.github.io/ramroom/fr/">
+<link rel="alternate" hreflang="de" href="https://mcpware.github.io/ramroom/de/">
+<link rel="alternate" hreflang="es" href="https://mcpware.github.io/ramroom/es/">
+<link rel="alternate" hreflang="pt" href="https://mcpware.github.io/ramroom/pt/">
+<link rel="alternate" hreflang="ru" href="https://mcpware.github.io/ramroom/ru/">
+<link rel="alternate" hreflang="x-default" href="https://mcpware.github.io/ramroom/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ramroom · Gestion de la RAM pour Claude Code et Codex">
+<meta property="og:description" content="Ramroom aide Claude Code et Codex à partager la mémoire vive. Les agents continuent à travailler en parallèle. Les tâches lourdes attendent si la RAM vient à manquer.">
+<meta property="og:url" content="https://mcpware.github.io/ramroom/fr/">
+<meta property="og:image" content="https://mcpware.github.io/ramroom/img/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "@id": "https://mcpware.github.io/ramroom/#ramroom", "name": "Ramroom", "url": "https://mcpware.github.io/ramroom/", "description": "Ramroom aide Claude Code et Codex à partager la mémoire vive. Les agents continuent à travailler en parallèle. Les tâches lourdes attendent si la RAM vient à manquer.", "image": "https://mcpware.github.io/ramroom/img/cover.jpg", "operatingSystem": ["Linux", "macOS", "Windows"], "applicationCategory": "DeveloperApplication", "license": "https://github.com/mcpware/ramroom/blob/main/LICENSE", "sameAs": "https://github.com/mcpware/ramroom", "downloadUrl": "https://github.com/mcpware/ramroom/releases/latest", "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"}}</script>
+</head>
+<body>
+<header><a class="brand" href="https://mcpware.github.io/ramroom/fr/"><span aria-hidden="true">R</span>Ramroom</a>
+<nav><a href="#start">Premiers pas</a><a href="https://github.com/mcpware/ramroom">GitHub ↗</a>
+<details><summary>Français</summary><div><a href="https://mcpware.github.io/ramroom/" lang="en" hreflang="en">English</a><a href="https://mcpware.github.io/ramroom/zh-hk/" lang="zh-HK" hreflang="zh-HK">廣東話</a><a href="https://mcpware.github.io/ramroom/zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://mcpware.github.io/ramroom/ja/" lang="ja" hreflang="ja">日本語</a><a href="https://mcpware.github.io/ramroom/fr/" lang="fr" hreflang="fr">Français</a><a href="https://mcpware.github.io/ramroom/de/" lang="de" hreflang="de">Deutsch</a><a href="https://mcpware.github.io/ramroom/es/" lang="es" hreflang="es">Español</a><a href="https://mcpware.github.io/ramroom/pt/" lang="pt" hreflang="pt">Português</a><a href="https://mcpware.github.io/ramroom/ru/" lang="ru" hreflang="ru">Русский</a></div></details></nav></header>
+<main>
+<section class="hero">
+<div><p class="topic">Gestion de la RAM pour Claude Code et Codex</p>
+<h1>Plusieurs IA, un seul ordinateur.</h1>
+<p class="intro">Ramroom aide Claude Code et Codex à partager la mémoire vive. Les agents continuent à travailler en parallèle. Les tâches lourdes attendent si la RAM vient à manquer.</p>
+<div class="buttons"><a class="primary" href="#start">Télécharger ↓</a><a href="#demo">Voir la démo ↗</a></div></div>
+<img src="../img/cover.jpg" width="1200" height="670" alt="16 GB · 6 GB + 4 GB + 1 GB · 12 GB →">
+</section>
+<section class="row" id="how"><h2>Pourquoi mon ordinateur se bloque-t-il quand plusieurs agents travaillent en même temps ?</h2><div><p>Un agent laisse son navigateur ouvert, un autre garde une ancienne session. Au moment de lancer deux analyses, chacun croit disposer de toute la mémoire libre.</p><p>Ramroom réserve la mémoire au démarrage de chaque tâche dans une file commune. Il tient compte des exécutions précédentes et réduit la réservation quand la consommation se stabilise.</p>
+<a href="https://github.com/mcpware/ramroom/blob/main/docs/how-it-works.md">Fonctionnement ↗</a></div></section>
+<section class="row" id="start"><h2>Premiers pas</h2><div>
+<a href="https://github.com/mcpware/ramroom/releases/latest">Télécharger · Linux / macOS / Windows ↗</a><p>Placez le programme adapté à votre système dans le PATH et lancez ces commandes. Remplacez analysis.py par votre script.</p>
+<pre><code>ramroom setup
+ramroom board
+ramroom run -- python3 analysis.py</code></pre>
+<p>Claude Code</p>
+<pre><code>/plugin marketplace add mcpware/ramroom
+/plugin install ramroom@mcpware</code></pre>
+<a href="https://github.com/mcpware/ramroom#install">Claude Code · Codex ↗</a></div></section>
+<section class="row" id="demo"><h2>Voir la démo</h2><div>
+<a class="primary" href="../demo.gif">▶ &nbsp; Voir la démo · 26 s</a><p>Mémoire disponible simulée pour la démo</p>
+<h3>Les petites tâches doivent-elles attendre ?</h3><p>Les tâches peuvent tourner ensemble si la mémoire suffit. Les commandes légères connues sont prioritaires. Une tâche qui demande 8 Gio et reste à 2 Gio pendant deux minutes peut être comptée pour 3 Gio.</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/queue-checks.md">Tests de la file ↗</a>
+<h3>Ramroom peut-il fermer mes sessions ?</h3><p>Oui, selon vos réglages. Certaines sessions Claude inactives et certains navigateurs automatisés peuvent être fermés. Vous pouvez rouvrir une conversation enregistrée, mais perdre un brouillon.</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/similar-tools.md">Comparer les outils ↗</a></div></section>
+</main>
+<footer><a href="https://github.com/mcpware/ramroom">Code source ↗</a><a href="https://github.com/mcpware/ramroom/blob/main/LICENSE">Licence MIT</a><span>MCPware · Ramroom</span></footer>
+</body></html>

@@ -1,0 +1,126 @@
+en|English
+RAM queue for Claude Code and Codex
+Several AI agents. One laptop.
+Ramroom lets Claude Code and Codex share RAM. Your agents keep working together. Heavy jobs wait when there isn’t enough memory.
+Get Ramroom|Watch the demo|How it works|Quick start|Download|Compare tools|Queue tests
+Why does my laptop freeze when AI agents run together?
+One agent leaves a browser open. Another keeps an old session running. Then both start data analysis jobs. They can each see the same free RAM before either job starts using it.
+Ramroom keeps a shared queue. It saves a place for each new job, learns how much memory similar commands used and gives spare capacity back when usage settles.
+Do all my jobs have to wait?
+Jobs that fit can run side by side. Known small commands have a fast lane. A job that asks for 8 GiB and stays at 2 GiB can count as 3 GiB after two minutes of steady readings.
+Can Ramroom close my sessions?
+Yes. Review the cleanup settings during setup. Ramroom can close eligible idle Claude sessions and automated browsers. You can reopen a saved chat, but unsent text may be lost.
+Install the binary for your system, put it on your PATH and run these commands. Replace analysis.py with your own script.
+Example with simulated free RAM|Under the MIT license|Source code
+zh-HK|廣東話
+Claude Code 同 Codex 共用嘅 RAM 排隊工具
+幾個 AI，一部電腦。
+Ramroom 幫 Claude Code 同 Codex 分配 RAM。幾個 AI 照樣一齊做嘢，唔夠記憶體先叫大工作排隊。
+下載 Ramroom|睇示範|點樣運作|快速開始|下載|比較同類工具|排隊測試
+點解幾個 AI 一齊做嘢，部機就會卡死？
+一個 AI 開咗成堆瀏覽器唔記得關，另一個掛住舊對話。兩邊同時開大份數據分析，見到有 10 GB RAM 剩，就以為自己有晒嗰 10 GB。
+Ramroom 畀所有 AI 睇同一條隊。新工作先留位，之後參考同類工作以往用量，等實際用量穩定咗，就將預多咗嘅位放返出嚟。
+係咪連細工作都要等？
+夠位就可以一齊做。已知用量細嘅指令有快線。例如一份工作報 8 GiB，一直只用 2 GiB，穩定兩分鐘後，排隊嗰陣可以當佢用 3 GiB。
+會唔會關咗我啲對話？
+設定時可以揀。Ramroom 可以關閉符合條件嘅閒置 Claude 對話同自動化瀏覽器。儲存咗嘅對話可以重開，未送出嘅草稿有機會唔見。
+下載適合你部機嘅版本，將程式放入 PATH，然後執行以下指令。將 analysis.py 換成你自己嘅程式。
+示範用模擬嘅可用 RAM 數字|MIT 授權|源碼
+zh-Hans|简体中文
+Claude Code 和 Codex 的内存管理与任务排队工具
+多个 AI，共用一台电脑。
+Ramroom 帮 Claude Code 和 Codex 分配内存。多个 AI 可以继续并行工作，内存不足时让大型任务排队。
+下载 Ramroom|观看演示|工作原理|快速上手|下载|对比同类工具|排队测试
+为什么同时运行多个 AI 智能体会导致电脑卡死？
+一个智能体忘了关浏览器，另一个还开着旧会话。两边同时开始数据分析时，都以为剩余的内存可以全部归自己用。
+Ramroom 让所有智能体共用一个队列。它在任务启动时预留内存，参考同类命令的历史用量，在实际用量稳定后释放多余的预留空间。
+小任务也要等吗？
+内存够用就能并行运行。已知用量小的命令有快速通道。例如任务申请了 8 GiB，只用了 2 GiB，稳定两分钟后，排队时可以按 3 GiB 计算。
+会关闭我的会话吗？
+可以在设置时选择。Ramroom 能关闭符合条件的闲置 Claude 会话和自动化浏览器。已保存的对话可以恢复，未发送的草稿可能丢失。
+下载对应系统的程序，放入 PATH，然后运行以下命令。把 analysis.py 换成自己的脚本。
+演示使用模拟的可用内存数据|MIT 许可证|源代码
+ja|日本語
+Claude Code と Codex のメモリ管理ツール
+複数の AI を、1 台の PC で。
+Ramroom は Claude Code と Codex のメモリ使用を調整します。AI は並行して作業を続け、メモリが足りないときは重い処理が順番を待ちます。
+ダウンロード|デモを見る|仕組み|使い方|ダウンロード|他のツールと比較|キューのテスト
+複数の AI を動かすと PC が固まるのはなぜ？
+一方がブラウザを閉じ忘れ、もう一方は古いセッションを開いたまま。同時にデータ分析を始めると、どちらも同じ空きメモリを使えると判断してしまいます。
+Ramroom は共通のキューで開始時にメモリを予約します。過去のコマンドから必要量を学び、使用量が安定すると余分な予約を解放します。
+小さな処理も待ちますか？
+空きがあれば並行して実行できます。軽いと分かっているコマンドは優先されます。8 GiB を申請しても使用量が 2 GiB で 2 分間安定すれば、キューでは 3 GiB として扱えます。
+セッションが閉じられることはありますか？
+設定により、条件を満たす休止中の Claude セッションや自動操作中のブラウザを閉じます。保存した会話は再開できますが、未送信の文章は失われることがあります。
+お使いの OS 用の実行ファイルを PATH に置き、以下のコマンドを実行します。analysis.py はご自分のスクリプトに置き換えてください。
+空きメモリの値はデモ用です|MIT ライセンス|ソースコード
+fr|Français
+Gestion de la RAM pour Claude Code et Codex
+Plusieurs IA, un seul ordinateur.
+Ramroom aide Claude Code et Codex à partager la mémoire vive. Les agents continuent à travailler en parallèle. Les tâches lourdes attendent si la RAM vient à manquer.
+Télécharger|Voir la démo|Fonctionnement|Premiers pas|Télécharger|Comparer les outils|Tests de la file
+Pourquoi mon ordinateur se bloque-t-il quand plusieurs agents travaillent en même temps ?
+Un agent laisse son navigateur ouvert, un autre garde une ancienne session. Au moment de lancer deux analyses, chacun croit disposer de toute la mémoire libre.
+Ramroom réserve la mémoire au démarrage de chaque tâche dans une file commune. Il tient compte des exécutions précédentes et réduit la réservation quand la consommation se stabilise.
+Les petites tâches doivent-elles attendre ?
+Les tâches peuvent tourner ensemble si la mémoire suffit. Les commandes légères connues sont prioritaires. Une tâche qui demande 8 Gio et reste à 2 Gio pendant deux minutes peut être comptée pour 3 Gio.
+Ramroom peut-il fermer mes sessions ?
+Oui, selon vos réglages. Certaines sessions Claude inactives et certains navigateurs automatisés peuvent être fermés. Vous pouvez rouvrir une conversation enregistrée, mais perdre un brouillon.
+Placez le programme adapté à votre système dans le PATH et lancez ces commandes. Remplacez analysis.py par votre script.
+Mémoire disponible simulée pour la démo|Licence MIT|Code source
+de|Deutsch
+RAM-Verwaltung für Claude Code und Codex
+Mehrere KI-Agenten, ein Rechner.
+Ramroom verteilt den Arbeitsspeicher zwischen Claude Code und Codex. Die Agenten arbeiten parallel weiter. Bei knappem RAM warten große Aufgaben.
+Herunterladen|Demo ansehen|Funktionsweise|Erste Schritte|Download|Werkzeuge vergleichen|Warteschlange testen
+Warum friert mein Rechner ein, wenn mehrere KI-Agenten gleichzeitig arbeiten?
+Ein Agent lässt den Browser offen, ein anderer eine alte Sitzung. Starten beide eine Datenanalyse, rechnet jeder mit dem gesamten freien Speicher.
+Ramroom reserviert beim Start Speicher in einer gemeinsamen Warteschlange. Es lernt aus früheren Läufen und gibt überschüssige Reserven frei, sobald der Verbrauch stabil ist.
+Müssen auch kleine Aufgaben warten?
+Bei genügend RAM laufen Aufgaben parallel. Bekannte kleine Befehle haben Vorrang. Eine Aufgabe meldet 8 GiB an und braucht zwei Minuten lang nur 2 GiB. Dann kann Ramroom mit 3 GiB rechnen.
+Kann Ramroom Sitzungen schließen?
+Ja, je nach Einstellung kann es bestimmte inaktive Claude-Sitzungen und automatisierte Browser schließen. Gespeicherte Chats lassen sich wieder öffnen. Entwürfe können verloren gehen.
+Legen Sie das Programm für Ihr System im PATH ab und führen Sie diese Befehle aus. Ersetzen Sie analysis.py durch Ihr Skript.
+Demo mit simuliertem freien Speicher|MIT-Lizenz|Quellcode
+es|Español
+Gestión de RAM para Claude Code y Codex
+Varios agentes de IA, un solo equipo.
+Ramroom ayuda a Claude Code y Codex a compartir la RAM. Los agentes siguen trabajando en paralelo. Las tareas pesadas esperan cuando falta memoria.
+Descargar|Ver demostración|Cómo funciona|Primeros pasos|Descargar|Comparar herramientas|Pruebas de la cola
+¿Por qué se bloquea el equipo cuando trabajan varios agentes de IA?
+Un agente deja el navegador abierto y otro mantiene una sesión antigua. Al iniciar dos análisis de datos a la vez, cada uno cuenta con toda la memoria libre.
+Ramroom reserva memoria al iniciar cada tarea en una cola compartida. Aprende de ejecuciones anteriores y reduce la reserva cuando el consumo se estabiliza.
+¿También esperan las tareas pequeñas?
+Si hay memoria suficiente, las tareas se ejecutan en paralelo. Los comandos ligeros conocidos tienen prioridad. Si una tarea pide 8 GiB y usa 2 GiB durante dos minutos, la cola puede contar 3 GiB.
+¿Puede cerrar mis sesiones?
+Sí, según la configuración. Puede cerrar ciertas sesiones inactivas de Claude y navegadores automatizados. Puedes recuperar las conversaciones guardadas, pero perder borradores.
+Añade el programa de tu sistema al PATH y ejecuta estos comandos. Sustituye analysis.py por tu propio archivo.
+Demostración con memoria libre simulada|Licencia MIT|Código fuente
+pt|Português
+Gestão de RAM para Claude Code e Codex
+Vários agentes de IA, um só computador.
+O Ramroom ajuda o Claude Code e o Codex a compartilhar a RAM. Os agentes continuam trabalhando em paralelo. As tarefas pesadas esperam quando falta memória.
+Baixar|Ver demonstração|Como funciona|Primeiros passos|Baixar|Comparar ferramentas|Testes da fila
+Por que o computador trava quando vários agentes trabalham juntos?
+Um agente deixa o navegador aberto e outro mantém uma sessão antiga. Quando iniciam análises de dados ao mesmo tempo, os dois contam com toda a memória disponível.
+O Ramroom reserva memória para cada tarefa ao iniciar, em uma fila compartilhada. Ele aprende com execuções anteriores e reduz a reserva quando o consumo se estabiliza.
+As tarefas pequenas também esperam?
+Se houver memória, elas rodam em paralelo. Comandos leves conhecidos têm prioridade. Se uma tarefa pedir 8 GiB e usar apenas 2 GiB por dois minutos, a fila pode considerar 3 GiB.
+O Ramroom pode fechar minhas sessões?
+Sim, conforme a configuração. Ele pode fechar certas sessões ociosas do Claude e navegadores automatizados. É possível reabrir conversas salvas, mas você pode perder rascunhos.
+Coloque o programa para seu sistema no PATH e execute estes comandos. Substitua analysis.py pelo seu próprio script.
+Demonstração com memória livre simulada|Licença MIT|Código-fonte
+ru|Русский
+Управление оперативной памятью для Claude Code и Codex
+Несколько ИИ-агентов, один компьютер.
+Ramroom помогает Claude Code и Codex делить оперативную память. Агенты работают параллельно. Если памяти мало, тяжёлые задачи ждут своей очереди.
+Скачать|Смотреть демо|Как это работает|Быстрый старт|Скачать|Сравнить инструменты|Тесты очереди
+Почему компьютер зависает, когда несколько ИИ-агентов работают одновременно?
+Один агент оставил браузер открытым, другой забыл про старый сеанс. Когда оба запускают анализ данных, каждый рассчитывает на всю свободную память.
+Ramroom ведёт общую очередь и резервирует память при запуске задачи. Он учитывает прошлые запуски и уменьшает резерв, когда расход памяти стабилизируется.
+Мелкие задачи тоже ждут?
+Если памяти хватает, задачи идут параллельно. Знакомые лёгкие команды получают приоритет. Если задача запросила 8 ГиБ и две минуты использует только 2 ГиБ, очередь может учитывать 3 ГиБ.
+Может ли Ramroom закрыть мой сеанс?
+Да, в зависимости от настроек. Он может закрывать некоторые неактивные сеансы Claude и браузеры под управлением агентов. Сохранённые чаты можно открыть снова, но черновики могут пропасть.
+Добавьте программу для своей системы в PATH и выполните эти команды. Замените analysis.py своим скриптом.
+Демо с имитацией доступной памяти|Лицензия MIT|Исходный код

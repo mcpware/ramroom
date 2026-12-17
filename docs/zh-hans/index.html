@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ramroom · Claude Code 和 Codex 的内存管理与任务排队工具</title>
+<meta name="description" content="Ramroom 帮 Claude Code 和 Codex 分配内存。多个 AI 可以继续并行工作，内存不足时让大型任务排队。">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://mcpware.github.io/ramroom/zh-hans/">
+<link rel="alternate" hreflang="en" href="https://mcpware.github.io/ramroom/">
+<link rel="alternate" hreflang="zh-HK" href="https://mcpware.github.io/ramroom/zh-hk/">
+<link rel="alternate" hreflang="zh-Hans" href="https://mcpware.github.io/ramroom/zh-hans/">
+<link rel="alternate" hreflang="ja" href="https://mcpware.github.io/ramroom/ja/">
+<link rel="alternate" hreflang="fr" href="https://mcpware.github.io/ramroom/fr/">
+<link rel="alternate" hreflang="de" href="https://mcpware.github.io/ramroom/de/">
+<link rel="alternate" hreflang="es" href="https://mcpware.github.io/ramroom/es/">
+<link rel="alternate" hreflang="pt" href="https://mcpware.github.io/ramroom/pt/">
+<link rel="alternate" hreflang="ru" href="https://mcpware.github.io/ramroom/ru/">
+<link rel="alternate" hreflang="x-default" href="https://mcpware.github.io/ramroom/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ramroom · Claude Code 和 Codex 的内存管理与任务排队工具">
+<meta property="og:description" content="Ramroom 帮 Claude Code 和 Codex 分配内存。多个 AI 可以继续并行工作，内存不足时让大型任务排队。">
+<meta property="og:url" content="https://mcpware.github.io/ramroom/zh-hans/">
+<meta property="og:image" content="https://mcpware.github.io/ramroom/img/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "@id": "https://mcpware.github.io/ramroom/#ramroom", "name": "Ramroom", "url": "https://mcpware.github.io/ramroom/", "description": "Ramroom 帮 Claude Code 和 Codex 分配内存。多个 AI 可以继续并行工作，内存不足时让大型任务排队。", "image": "https://mcpware.github.io/ramroom/img/cover.jpg", "operatingSystem": ["Linux", "macOS", "Windows"], "applicationCategory": "DeveloperApplication", "license": "https://github.com/mcpware/ramroom/blob/main/LICENSE", "sameAs": "https://github.com/mcpware/ramroom", "downloadUrl": "https://github.com/mcpware/ramroom/releases/latest", "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"}}</script>
+</head>
+<body>
+<header><a class="brand" href="https://mcpware.github.io/ramroom/zh-hans/"><span aria-hidden="true">R</span>Ramroom</a>
+<nav><a href="#start">快速上手</a><a href="https://github.com/mcpware/ramroom">GitHub ↗</a>
+<details><summary>简体中文</summary><div><a href="https://mcpware.github.io/ramroom/" lang="en" hreflang="en">English</a><a href="https://mcpware.github.io/ramroom/zh-hk/" lang="zh-HK" hreflang="zh-HK">廣東話</a><a href="https://mcpware.github.io/ramroom/zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="https://mcpware.github.io/ramroom/ja/" lang="ja" hreflang="ja">日本語</a><a href="https://mcpware.github.io/ramroom/fr/" lang="fr" hreflang="fr">Français</a><a href="https://mcpware.github.io/ramroom/de/" lang="de" hreflang="de">Deutsch</a><a href="https://mcpware.github.io/ramroom/es/" lang="es" hreflang="es">Español</a><a href="https://mcpware.github.io/ramroom/pt/" lang="pt" hreflang="pt">Português</a><a href="https://mcpware.github.io/ramroom/ru/" lang="ru" hreflang="ru">Русский</a></div></details></nav></header>
+<main>
+<section class="hero">
+<div><p class="topic">Claude Code 和 Codex 的内存管理与任务排队工具</p>
+<h1>多个 AI，共用一台电脑。</h1>
+<p class="intro">Ramroom 帮 Claude Code 和 Codex 分配内存。多个 AI 可以继续并行工作，内存不足时让大型任务排队。</p>
+<div class="buttons"><a class="primary" href="#start">下载 Ramroom ↓</a><a href="#demo">观看演示 ↗</a></div></div>
+<img src="../img/cover.jpg" width="1200" height="670" alt="16 GB · 6 GB + 4 GB + 1 GB · 12 GB →">
+</section>
+<section class="row" id="how"><h2>为什么同时运行多个 AI 智能体会导致电脑卡死？</h2><div><p>一个智能体忘了关浏览器，另一个还开着旧会话。两边同时开始数据分析时，都以为剩余的内存可以全部归自己用。</p><p>Ramroom 让所有智能体共用一个队列。它在任务启动时预留内存，参考同类命令的历史用量，在实际用量稳定后释放多余的预留空间。</p>
+<a href="https://github.com/mcpware/ramroom/blob/main/docs/how-it-works.md">工作原理 ↗</a></div></section>
+<section class="row" id="start"><h2>快速上手</h2><div>
+<a href="https://github.com/mcpware/ramroom/releases/latest">下载 · Linux / macOS / Windows ↗</a><p>下载对应系统的程序，放入 PATH，然后运行以下命令。把 analysis.py 换成自己的脚本。</p>
+<pre><code>ramroom setup
+ramroom board
+ramroom run -- python3 analysis.py</code></pre>
+<p>Claude Code</p>
+<pre><code>/plugin marketplace add mcpware/ramroom
+/plugin install ramroom@mcpware</code></pre>
+<a href="https://github.com/mcpware/ramroom#install">Claude Code · Codex ↗</a></div></section>
+<section class="row" id="demo"><h2>观看演示</h2><div>
+<a class="primary" href="../demo.gif">▶ &nbsp; 观看演示 · 26 s</a><p>演示使用模拟的可用内存数据</p>
+<h3>小任务也要等吗？</h3><p>内存够用就能并行运行。已知用量小的命令有快速通道。例如任务申请了 8 GiB，只用了 2 GiB，稳定两分钟后，排队时可以按 3 GiB 计算。</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/queue-checks.md">排队测试 ↗</a>
+<h3>会关闭我的会话吗？</h3><p>可以在设置时选择。Ramroom 能关闭符合条件的闲置 Claude 会话和自动化浏览器。已保存的对话可以恢复，未发送的草稿可能丢失。</p><a href="https://github.com/mcpware/ramroom/blob/main/docs/similar-tools.md">对比同类工具 ↗</a></div></section>
+</main>
+<footer><a href="https://github.com/mcpware/ramroom">源代码 ↗</a><a href="https://github.com/mcpware/ramroom/blob/main/LICENSE">MIT 许可证</a><span>MCPware · Ramroom</span></footer>
+</body></html>
