@@ -4,21 +4,21 @@
   "execution": "trusted-worker",
   "id": "ramroom",
   "name": "Ramroom",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "See running jobs, the queue and the configured emergency stop order.",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"
   },
   "pluginApi": 1,
-  "main": "main.mjs",
+  "main": "orca/main.mjs",
   "contributes": {
     "panels": [
       {
         "id": "status",
         "title": "Ramroom",
         "icon": "gauge",
-        "entry": "panel.tsx",
+        "entry": "orca/panel.tsx",
         "ui": "components"
       }
     ]

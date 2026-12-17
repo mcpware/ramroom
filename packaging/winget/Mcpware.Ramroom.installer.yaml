@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 PackageIdentifier: Mcpware.Ramroom
-PackageVersion: 0.2.0
+PackageVersion: 0.3.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -8,10 +8,10 @@ NestedInstallerFiles:
     PortableCommandAlias: ramroom
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/mcpware/ramroom/releases/download/v0.2.0/ramroom-windows-amd64.zip
-    InstallerSha256: "68DA34B3219D0ACAFCE7CA89BD32EEC1653EBC1F8ABACABCADDD73B8F2E31AE3"
+    InstallerUrl: https://github.com/mcpware/ramroom/releases/download/v0.3.0/ramroom-windows-amd64.zip
+    InstallerSha256: "DA36FE3466C458BCE2BB106DA04D6CDBE22235B39F46EA36DE2C742434BE3F76"
   - Architecture: arm64
-    InstallerUrl: https://github.com/mcpware/ramroom/releases/download/v0.2.0/ramroom-windows-arm64.zip
-    InstallerSha256: "087FF848509C4D75258ADB3417A7126D69CF5D9FE9207F6D487B5961948F2BEB"
+    InstallerUrl: https://github.com/mcpware/ramroom/releases/download/v0.3.0/ramroom-windows-arm64.zip
+    InstallerSha256: "EBB1A072E3FF5BDCC96DBB02221299FA78F6944D15E9256A4BE254D3DC8EF1DA"
 ManifestType: installer
 ManifestVersion: 1.9.0
