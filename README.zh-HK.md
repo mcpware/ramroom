@@ -8,13 +8,13 @@
 
 ### Claude Code 同 Codex 共用一部機，點樣避免爆 RAM？
 
-幾個 AI 照樣一齊做嘢，唔夠 RAM 先叫大工作排隊。
+Claude Code 同 Codex 都見到仲有 10 GB RAM，各自開一份要 6 GB 嘅分析，部機就可能卡死。Ramroom 會幫先開嗰份預留 RAM，第二份等夠位先開。細 job 夠位照行。
 
 [點解整 Ramroom](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [試吓排隊測試](docs/queue-checks.md)
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
-**[安裝](#安裝) · [點樣運作](docs/how-it-works.zh-HK.md) · [同其他工具比](docs/similar-tools.zh-HK.md) · [設計嘅根據](docs/design-sources.zh-HK.md) · [English](README.md)**
+**[安裝](#安裝) · [Git worktree](#每個-git-worktree-都要設定一次) · [點樣運作](docs/how-it-works.zh-HK.md) · [同其他工具比](docs/similar-tools.zh-HK.md) · [設計嘅根據](docs/design-sources.zh-HK.md) · [English](README.md)**
 
 [廣東話 · Ramroom ↗](https://mcpware.github.io/ramroom/zh-hk/)
 
@@ -56,9 +56,9 @@ ramroom setup
 
 ## 點解我整呢個
 
-幾個 AI 同時做緊嘢，一人行一個 script。其中一個行咗個好大嘅 script，佢唔知其他人會行乜，其他人又唔知佢行緊乜，結果一齊食爆個 RAM。
+我當部 Ubuntu 手提係 server 咁用，平時都係遙距連入去。啲 AI 開完 Chrome 冇熄，舊 session 又一直開住，我根本唔會坐喺部機前面幫佢哋執手尾。
 
-我部 Ubuntu 手提一爆就成部機 freeze 咗，滑鼠、鍵盤乜都郁唔到。跟住你一係 restart，開住嘅嘢唔見晒；一係就坐喺度等，希望啲 RAM 自己放返出嚟。
+有時 Claude Code 同 Codex 一齊開大型 Python 分析，部機就連滑鼠、鍵盤都冇反應。我想畀佢哋知道其他 job 就嚟要用幾多 RAM，唔夠位就自己排隊。
 
 <p align="center"><img src="docs/img/problem.jpg" alt="幾隻機械人都覺得好夠位，一齊將箱塞入手提，RAM 條爆裂，畫面寫住 FROZEN" width="640"></p>
 
@@ -102,16 +102,24 @@ build       4 GB  行緊
 - **按以往用量估 RAM。** Ramroom 會睇指令參數同之前幾次用過幾多 RAM，估今次要留幾多。
 - **先熄最唔緊要嘅。**真係唔夠位，就照你嘅次序：AI 唔記得熄嘅 browser、成個鐘冇人理嘅 Claude session、識得接住做嘅 job，最後先到其他。
 - **AI 會收到通知。**背景 job 完咗、排緊隊、俾人殺咗，開佢嗰個 session 都會收到通知，你唔喺度 Claude 都可以處理。
-- **睇隊列。** 用 `ramroom board` 睇邊個行緊、等緊同已經完咗。其他保護措施見 [0.2 設定](docs/0.2.md)。
+- **睇隊列。** 用 `ramroom board` 睇邊個行緊、等緊同已經完咗。亦可以睇[閒置 session 同記憶體保護設定](docs/0.2.md)。
 - **細工作有快線。** 已知用量細嘅工作，夠位就可以行先。
 
-有兩樣預設要你知：成個鐘冇人理嘅 Claude session，ramroom 可能會熄咗佢（對話保留，`ramroom resume <名>` 救返）；AI 開嘅 browser 都可能會熄。你自己開嘅 browser 佢唔會掂。裝嗰陣兩樣都會問你。
+**設定時記得揀清楚可以熄啲乜。** RAM 唔夠時，Ramroom 可以先關閉 AI 控制嘅瀏覽器。Linux 同 macOS 預設亦可以關閉符合條件、閒置咗 65 分鐘嘅 Claude Code session，Windows 預設關咗呢個功能。用 `ramroom resume <名>` 可以重開已儲存嘅對話，未送出嘅草稿就可能會冇咗。
 
 <table>
 <tr><td align="center" width="50%"><img src="docs/img/queue.jpg" alt="孭住 7 GB 箱嘅機械人拎住「大約 06:31 輪到你」嘅飛等，細箱直接入"><br><sub>大 job 等位，細嘢直接入</sub></td><td align="center" width="50%"><img src="docs/img/order.jpg" alt="五級樓梯：browser、idle、resumable、checkpoint、the rest，箭咀寫 closed first"><br><sub>唔夠位就照你嘅次序熄嘢</sub></td></tr>
 <tr><td align="center" width="50%"><img src="docs/img/sleep.jpg" alt="瞓着咗嘅機械人放入寄存櫃，之後出返嚟記得晒"><br><sub>閒置 session 瞓一陣，救返對話全部喺度</sub></td><td align="center" width="50%"><img src="docs/img/notice.jpg" alt="信鴿由完成咗嘅箱送信去夜晚枱前嘅機械人"><br><sub>開 job 嘅 session 會收到結果</sub></td></tr>
 <tr><td align="center" colspan="2"><img src="docs/img/runaway.jpg" alt="帶位員用望遠鏡睇住一個每分鐘都脹大嘅 job，手放喺暫停掣上" width="400"><br><sub>一路脹大嘅 job 會被標出嚟，或者暫停</sub></td></tr>
 </table>
+
+### 每個 Git worktree 都要設定一次？
+
+唔使。同一部機、同一個用戶，預設所有 worktree 都共用一條隊。就算五個 agent 各自喺唔同 worktree 做嘢，夠 RAM 就可以一齊行。每個 job 仍然喺自己嘅目錄跑。
+
+例如一個 worktree 跑測試，另一個做分析。喺各自嘅 terminal 用 `ramroom run` 開 job，跟住喺任何一邊打 `ramroom board` 都睇到同一條隊。
+
+一般指令唔會自動排隊。想幫已知食 RAM 嘅指令自動排隊，要裝好 hook 再開 `auto_queue`，預設係關嘅。如果你特登將 `RAMROOM_STATE_DIR` 指去唔同目錄，就會分開排隊。
 
 ## 平時點用
 
@@ -133,6 +141,8 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 
 ## 我部手提嘅真數字
 
+以下係舊版 ramd（Python）喺 Linux 跑咗 12 日嘅紀錄。
+
 <table>
 <tr>
 <td align="center" width="25%"><b>25,868</b><br>個 AI job 經佢開<br><sub>12 日，一部手提</sub></td>
@@ -142,7 +152,7 @@ ramroom resume --all                       # 救返俾 ramroom 熄咗嘅 session
 </tr>
 </table>
 
-舊版（Python）喺我部手提（30 GB RAM，Linux）記錄咗 12 個日曆日，2026 年 11 月 16 至 27 日，同一時間有好多個 Claude Code 同 Codex 跑數據 job：
+2026 年 11 月 16 至 27 日，Claude Code 同 Codex 喺我部 30 GB RAM 嘅手提同時做數據分析。
 
 | | |
 |---|---|

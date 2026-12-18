@@ -46,6 +46,10 @@ ramroom run -- python3 analysis.py
 
 Ajoutez le hook indiqué par `ramroom setup` dans `~/.codex/hooks.json`.
 
+### Faut-il configurer Ramroom dans chaque worktree Git ?
+
+Non. Sur une même machine, les worktrees d’un même compte utilisateur partagent la file par défaut. Lancez les tâches lourdes avec `ramroom run -- <commande>`. Elles peuvent tourner en parallèle tant qu’il reste assez de RAM. Pour voir la file commune, utilisez `ramroom board`.
+
 ### Les petites tâches doivent-elles attendre ?
 
 Les tâches peuvent tourner ensemble si la mémoire suffit. Les commandes légères connues sont prioritaires. Une tâche qui demande 8 Gio et reste à 2 Gio pendant deux minutes peut être comptée pour 3 Gio.

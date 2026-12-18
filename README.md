@@ -8,13 +8,15 @@
 
 ### A shared RAM queue for Claude Code and Codex
 
-Your agents keep working together. Heavy commands wait their turn when RAM runs low.
+Claude Code and Codex each see 10 GB free. Each starts a 6 GB analysis. That can freeze your laptop.
+
+Ramroom reserves memory when the first job starts. The second waits for room. Smaller jobs can still run if they fit.
 
 [Why I built it](https://dev.to/ithiria894/ever-had-your-ai-agents-freeze-your-computer-3j8e) · [Try the queue tests](docs/queue-checks.md)
 
 <a href="https://github.com/mcpware/ramroom/releases"><img alt="release" src="https://img.shields.io/github/v/release/mcpware/ramroom?style=flat-square"></a> <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square"> <img alt="one Go binary" src="https://img.shields.io/badge/one%20Go%20binary-no%20dependencies-00ADD8?style=flat-square"> <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 
-**[Install](#install) · [How it works](docs/how-it-works.md) · [vs. similar tools](docs/similar-tools.md) · [Where the design comes from](docs/design-sources.md) · [廣東話](README.zh-HK.md)**
+**[Install](#install) · [Git worktrees](#do-i-need-to-set-up-ramroom-in-every-git-worktree) · [How it works](docs/how-it-works.md) · [vs. similar tools](docs/similar-tools.md) · [Where the design comes from](docs/design-sources.md) · [廣東話](README.zh-HK.md)**
 
 [English · Ramroom ↗](https://mcpware.github.io/ramroom/)
 
@@ -56,9 +58,9 @@ ramroom setup
 
 ## Why I made this
 
-A few agents are working at once, each running its own script. One of them starts a big one. It has no idea what the others are about to run, and they have no idea about it. Between them they eat all the RAM.
+I use my Ubuntu laptop as a server. Most days I connect remotely, so I rarely see the Chrome windows my agents leave open or the old sessions still running.
 
-On my Ubuntu laptop that means the whole machine freezes. Mouse, keyboard, everything just stops. Then you either restart and lose whatever was open, or you sit there and hope the memory frees up by itself.
+Then Claude Code and Codex would kick off big Python jobs at the same time. Even the mouse and keyboard would stop responding. I wanted each agent to know how much RAM the others were about to use without having to sit there and watch them.
 
 <p align="center"><img src="docs/img/problem.jpg" alt="Robots each thinking plenty of room shove boxes into a laptop; the RAM bar cracks and the screen says FROZEN" width="640"></p>
 
@@ -102,16 +104,32 @@ old browser  3 GB  closed first if RAM runs short
 - **It learns from earlier runs.** Ramroom uses recent memory peaks and command arguments to estimate how much to reserve.
 - **Cheapest things close first.** If memory still gets tight, it closes things in the order you picked. By default that's browsers an AI forgot about, then Claude sessions nobody has touched for an hour, then jobs that can pick up where they stopped, and everything else last.
 - **The agent hears about it.** When a background job finishes, gets queued or gets killed, the session that started it gets a notice, so Claude can handle it while you're away.
-- **See the queue.** Run `ramroom board` to see what is running, waiting and finished. See [0.2 settings](docs/0.2.md) for optional safeguards.
+- **See the queue.** Run `ramroom board` to see running, waiting and finished jobs. See [recovery settings](docs/0.2.md) to configure additional safeguards.
 - **Small commands have a fast lane.** Known small jobs can skip the queue when there is enough room to run safely.
 
-Two defaults you should know about: ramroom may close a Claude session idle for over an hour (history stays, `ramroom resume <name>` brings it back), and browsers an AI is driving. Browsers you opened yourself are never touched. Setup asks about both.
+**Choose what Ramroom can close during setup.** When memory runs low, it can close browsers controlled by agents. On Linux and macOS, eligible Claude Code sessions can also close after 65 minutes of inactivity by default. This is off by default on Windows. Use `ramroom resume <name>` to reopen a saved conversation. Unsent drafts may be lost.
 
 <table>
 <tr><td align="center" width="50%"><img src="docs/img/queue.jpg" alt="A robot with a 7 GB box waits with a ticket saying your turn ~06:31 while a small box goes straight in"><br><sub>Heavy jobs wait for room; small ones go straight in</sub></td><td align="center" width="50%"><img src="docs/img/order.jpg" alt="Five steps: browser, idle, resumable, checkpoint, the rest, with an arrow saying closed first"><br><sub>When RAM runs short, things close in your order</sub></td></tr>
 <tr><td align="center" width="50%"><img src="docs/img/sleep.jpg" alt="An idle robot is put in a cloakroom locker and later comes out remembering everything"><br><sub>Idle sessions sleep and come back with their history</sub></td><td align="center" width="50%"><img src="docs/img/notice.jpg" alt="A pigeon carries a done note from a finished job to a robot at a desk at night"><br><sub>The session that started a job hears how it went</sub></td></tr>
 <tr><td align="center" colspan="2"><img src="docs/img/runaway.jpg" alt="The usher watches a balloon-like job grow every minute, hand over a pause button" width="400"><br><sub>A job that keeps growing gets flagged, or paused</sub></td></tr>
 </table>
+
+### Do I need to set up Ramroom in every Git worktree?
+
+No. On the same machine, all worktrees under your user account share one queue by default. Five agents can work in five different directories at once if there’s enough RAM. Each job runs in the directory where you started it.
+
+For example, run your tests in one worktree and an analysis in another. Replace these example commands with your own.
+
+```sh
+# Terminal in worktree A
+ramroom run -- python3 -m unittest
+
+# Terminal in worktree B
+ramroom run -- python3 analysis.py
+```
+
+Run `ramroom board` from either directory to see both jobs. Setting `RAMROOM_STATE_DIR` to different directories creates separate queues.
 
 ## Day to day
 
@@ -133,6 +151,8 @@ Everything else (all commands, the stop order, how "about to run out" is measure
 
 ## Real numbers from my own laptop
 
+These 12 days cover the earlier Python version (ramd) on Linux.
+
 <table>
 <tr>
 <td align="center" width="25%"><b>25,868</b><br>agent jobs run through it<br><sub>12 days, one laptop</sub></td>
@@ -142,7 +162,7 @@ Everything else (all commands, the stop order, how "about to run out" is measure
 </tr>
 </table>
 
-From the Python version of ramroom (then called ramd) on my own laptop (30 GB RAM, Linux), 16 to 27 November 2026, with many Claude Code and Codex sessions running data jobs side by side:
+From 16 to 27 November 2026, Claude Code and Codex ran data jobs side by side on my 30 GB laptop.
 
 | | |
 |---|---|
@@ -181,7 +201,7 @@ Ramroom learns from past runs. If a job requests 8 GiB and stays at 2 GiB for tw
 
 ### Does every command on my computer join the queue?
 
-Commands submitted through `ramroom run` join the queue. Claude Code can also use the optional `auto_queue` hook for commands known to use substantial memory. Other programs can still start outside the queue.
+Commands submitted through `ramroom run` join the queue. With the hook installed, you can enable `auto_queue` for commands known to use substantial memory. It is off by default. Other programs can still start outside the queue.
 
 ### How do I stop parallel Claude Code sessions from crashing my machine?
 

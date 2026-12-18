@@ -46,6 +46,10 @@ ramroom run -- python3 analysis.py
 
 运行 `ramroom setup` 后，按提示把钩子加到 `~/.codex/hooks.json`。
 
+### 每个 Git worktree 都要单独设置吗？
+
+不用。同一台电脑、同一个用户账号下的 worktree 默认共用一个队列。在各自的目录里用 `ramroom run -- <命令>` 启动大型任务。内存够就能并行运行，不够就先等一等。在哪个目录运行 `ramroom board` 都能看到同一个队列。
+
 ### 小任务也要等吗？
 
 内存够用就能并行运行。已知用量小的命令有快速通道。例如任务申请了 8 GiB，只用了 2 GiB，稳定两分钟后，排队时可以按 3 GiB 计算。

@@ -46,6 +46,10 @@ ramroom run -- python3 analysis.py
 
 `ramroom setup`이 안내하는 훅을 `~/.codex/hooks.json`에 추가하세요.
 
+### Git worktree마다 따로 설정해야 하나요?
+
+아니요. 같은 컴퓨터에서 같은 사용자 계정으로 쓰는 worktree는 기본적으로 하나의 대기열을 공유합니다. 무거운 작업은 `ramroom run -- <명령어>`로 실행하세요. RAM이 충분하면 동시에 실행할 수 있습니다. 어느 worktree에서든 `ramroom board`로 대기열을 확인할 수 있습니다.
+
 ### 작은 작업도 기다려야 하나요?
 
 메모리가 충분하면 여러 작업이 동시에 실행됩니다. 가벼운 명령은 먼저 실행할 수 있습니다. 8 GiB를 요청한 작업이 2분 동안 2 GiB만 사용하면 대기열에서 예약량을 3 GiB로 줄일 수 있습니다.

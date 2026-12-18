@@ -46,6 +46,10 @@ ramroom run -- python3 analysis.py
 
 Añade a `~/.codex/hooks.json` el hook que muestra `ramroom setup`.
 
+### ¿Tengo que configurar Ramroom en cada worktree de Git?
+
+No. En el mismo equipo, todos los worktrees de una cuenta de usuario comparten la cola por defecto. Usa `ramroom run -- <comando>` para las tareas pesadas. Si hay suficiente RAM, se ejecutan en paralelo. Con `ramroom board` puedes ver la cola compartida.
+
 ### ¿También esperan las tareas pequeñas?
 
 Si hay memoria suficiente, las tareas se ejecutan en paralelo. Los comandos ligeros conocidos tienen prioridad. Si una tarea pide 8 GiB y usa 2 GiB durante dos minutos, la cola puede contar 3 GiB.

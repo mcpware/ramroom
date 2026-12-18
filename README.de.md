@@ -46,6 +46,10 @@ ramroom run -- python3 analysis.py
 
 Füge den von `ramroom setup` angezeigten Hook in `~/.codex/hooks.json` ein.
 
+### Brauche ich für jeden Git-Worktree eine eigene Warteschlange?
+
+Nein. Auf demselben Rechner nutzen alle Worktrees eines Benutzerkontos standardmäßig dieselbe Warteschlange. Starte schwere Aufgaben mit `ramroom run -- <Befehl>`. Sie laufen parallel, solange der RAM reicht. Mit `ramroom board` siehst du die gemeinsame Warteschlange.
+
 ### Müssen auch kleine Aufgaben warten?
 
 Bei genügend RAM laufen Aufgaben parallel. Bekannte kleine Befehle haben Vorrang. Eine Aufgabe meldet 8 GiB an und braucht zwei Minuten lang nur 2 GiB. Dann kann Ramroom mit 3 GiB rechnen.
